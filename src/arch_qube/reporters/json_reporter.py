@@ -17,6 +17,7 @@ def generate_json(report: ScanReport) -> str:
             "scan_date": datetime.now(timezone.utc).isoformat(),
             "source_root": report.source_root,
             "files_scanned": report.files_scanned,
+            "import_parsers": report.import_parsers,
         },
         "score": {
             "total": report.total_score,
