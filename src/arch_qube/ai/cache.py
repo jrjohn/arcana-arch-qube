@@ -13,6 +13,17 @@ def get_file_hash(file_path: Path) -> str:
     return hashlib.sha256(content).hexdigest()[:16]
 
 
+def cache_key(model: str, system: str, user: str) -> str:
+    """Key for one AI verdict: the model AND the exact prompt (which embeds the file content and the
+    rule's prompt template). Until 2026-12-09 the key was only (rule id, file hash), so switching
+    model or editing a prompt template silently reused the old model's verdicts."""
+    h = hashlib.sha256()
+    for part in (model, system, user):
+        h.update(part.encode("utf-8"))
+        h.update(b"\0")
+    return h.hexdigest()[:32]
+
+
 def get_cached(rule_id: str, file_hash: str) -> dict | None:
     cache_file = CACHE_DIR / f"{rule_id}_{file_hash}.json"
     if cache_file.exists():

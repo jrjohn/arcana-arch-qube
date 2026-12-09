@@ -87,7 +87,7 @@ def check_layer_exists(
                 break
         if not found:
             violations.append(Violation(
-                file=str(source_root),
+                file=".",  # a project-level finding (scope unit "."), not a file
                 line=0,
                 message=f"Layer directory not found: '{layer.name}' (expected at {layer.paths})",
                 suggestion=f"Create directory for the '{layer.name}' layer",

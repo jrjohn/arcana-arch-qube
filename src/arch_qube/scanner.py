@@ -1,6 +1,10 @@
-"""Main scanner — orchestrates AST checks against loaded rules."""
+"""Main scanner — orchestrates the static checks against loaded rules.
+
+"AST" in names here (run_ast_scan, CheckType.AST, ast_checks) is historical: the checks read imports
+with per-language regexes into an import graph and match file layout / content patterns. There is no
+syntax tree. See docs/tree-sitter-migration.md."""
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
@@ -8,6 +12,8 @@ from arch_qube.profiles.loader import FrameworkProfile
 from arch_qube.rules.models import AstCheck, Rule, RuleResult, CheckType, Violation
 from arch_qube.scanners.import_graph import (
     ImportEdge,
+    _is_rust_test,
+    _is_test_file,
     build_import_graph,
     check_layer_direction,
     check_impl_import_restriction,
@@ -19,6 +25,7 @@ from arch_qube.scanners.file_structure import (
     check_layer_exists,
 )
 from arch_qube.scanners import content_checks as cc
+from arch_qube.scoring.compliance import PROJECT, compute_compliance, denominator
 
 
 @dataclass
@@ -27,6 +34,10 @@ class ScanContext:
     profile: FrameworkProfile
     edges: list[ImportEdge]
     project_root: Path  # the scanned path itself (source_root may be a sub-dir such as src/)
+    files: list[str] = field(default_factory=list)  # every source file, relative to source_root
+
+    def where(self, pred: Callable[[str], bool]) -> set[str]:
+        return {f for f in self.files if pred(f)}
 
 
 # A handler returns the violations it found, or None when its check cannot apply to this project
@@ -56,6 +67,85 @@ HANDLERS: dict[str, Handler] = {
     "transaction_placement": cc.check_transaction_placement,
     "module_public_api_only": cc.check_module_public_api_only,
 }
+
+
+
+# ---------- scope: which files each check actually judges (the compliance denominator) ----------
+# Until 2026-12-09 every rule divided by the number of files in the whole project, so a check that
+# only reads the service layer was diluted by every view, test helper and config file.
+
+def _import_visited(ctx: ScanContext, rel: str) -> bool:
+    """Files build_import_graph reads (it skips test files)."""
+    if _is_test_file(Path(rel).name):
+        return False
+    return not (ctx.profile.import_resolver == "rust_workspace" and _is_rust_test(rel))
+
+
+def _in_layers(ctx: ScanContext, rel: str, layers: set[str] | None = None) -> bool:
+    layer = ctx.profile.classify_specific(rel)
+    return layer is not None and (layers is None or layer in layers)
+
+
+def _content_scope(ctx: ScanContext, layers: set[str], skip_wiring: bool = True) -> set[str]:
+    """Same filter as content_checks._layer_files."""
+    return ctx.where(lambda f: not cc._is_test_path(f)
+                     and not (skip_wiring and ctx.profile.is_wiring_file(f))
+                     and _in_layers(ctx, f, layers))
+
+
+def _scope_direction(ctx: ScanContext, _check: AstCheck) -> set[str]:
+    return ctx.where(lambda f: _import_visited(ctx, f) and _in_layers(ctx, f)
+                     and not ctx.profile.is_wiring_file(f))
+
+
+def _scope_impl_import(ctx: ScanContext, _check: AstCheck) -> set[str]:
+    return ctx.where(lambda f: _import_visited(ctx, f) and not ctx.profile.is_di_container(f))
+
+
+def _scope_impl_naming(ctx: ScanContext, _check: AstCheck) -> set[str]:
+    return ctx.where(lambda f: Path(f).parent.name == "impl")
+
+
+def _scope_view(ctx: ScanContext, _check: AstCheck) -> set[str]:
+    return ctx.where(lambda f: _import_visited(ctx, f) and _in_layers(ctx, f, {"presentation", "view"})
+                     and not ctx.profile.is_wiring_file(f) and not cc._VIEWMODEL_FILE.search("/" + f))
+
+
+def _scope_modules(ctx: ScanContext, _check: AstCheck) -> set[str]:
+    roots = ctx.profile.module_roots or []
+    return ctx.where(lambda f: _import_visited(ctx, f) and cc._module_of(f, roots) is not None)
+
+
+def _scope_handlers(ctx: ScanContext, _check: AstCheck) -> set[str]:
+    return ctx.where(lambda f: f.endswith(".rs") and not cc._is_test_path(f))
+
+
+Scope = Callable[[ScanContext, AstCheck], "set[str]"]
+_WHOLE_PROJECT: Scope = lambda c, _: {PROJECT}
+
+SCOPES: dict[str, Scope] = {
+    "no_upward_imports": _scope_direction,
+    "no_skip_imports": _scope_direction,
+    "impl_import_only_di": _scope_impl_import,
+    "impl_in_subdir": lambda c, _: c.where(lambda f: not c.profile.is_wiring_file(f)),
+    "impl_naming_convention": _scope_impl_naming,
+    "layer_dirs_exist": _WHOLE_PROJECT,
+    "test_dir_exists": _WHOLE_PROJECT,
+    "navgraph_exists": _WHOLE_PROJECT,
+    "handlers_in_controller": _scope_handlers,
+    "boundary_uses_dto": lambda c, _: _content_scope(c, cc._boundary_layers(c)),
+    "boundary_complexity": lambda c, _: _content_scope(c, cc._boundary_layers(c)),
+    "view_no_service_import": _scope_view,
+    "no_db_in_service": lambda c, _: _content_scope(c, {"service"}, skip_wiring=False),
+    "transaction_placement": lambda c, chk: _content_scope(
+        c, set(chk.params.get("forbidden_layers", ["controller"])), skip_wiring=False),
+    "module_public_api_only": _scope_modules,
+}
+
+
+def _scope_db_outside_repository(ctx: ScanContext) -> set[str]:
+    return ctx.where(lambda f: not cc._is_test_path(f)
+                     and ctx.profile.classify_specific(f) not in {"repository", "dao"})
 
 
 # Checks that only mean something when files are classified into layers. In a backend project with
@@ -120,16 +210,12 @@ def run_ast_scan(
     results: list[RuleResult] = []
     profile.bind_project(project_root or source_root)
 
-    # Count source files
-    file_count = sum(
-        1
-        for ext in profile.file_extensions
-        for _ in profile.source_files(source_root, ext)
-    )
+    files = [str(f.relative_to(source_root))
+             for ext in profile.file_extensions for f in profile.source_files(source_root, ext)]
 
     # Build import graph once — shared across import-based rules
     ctx = ScanContext(source_root, profile, build_import_graph(source_root, profile),
-                      project_root or source_root)
+                      project_root or source_root, files)
     unlayered = is_unlayered(source_root, profile)
     host_check = unlayered_host_check(profile)
 
@@ -139,6 +225,7 @@ def run_ast_scan(
             continue
 
         violations: list[Violation] = []
+        scope: set[str] = set()
         ran = 0
         declined = 0
         unimplemented: list[str] = []
@@ -150,13 +237,13 @@ def run_ast_scan(
                 continue
             if unlayered and check.check == host_check:
                 chain = chain_layers(profile)
-                found = [Violation(
-                    file=".", line=0,
+                violations.append(Violation(
+                    file=PROJECT, line=0,
                     message=f"未分層：找不到 {'/'.join(chain)} 任何一層 (no {'/'.join(chain)} layer "
                             f"detected; found {sorted(detected_backend_layers(source_root, profile)) or 'none'})",
                     suggestion="Split the code into layers: " + " -> ".join(chain) + ".",
-                    check_type=CheckType.AST)]
-                violations.extend(found)
+                    check_type=CheckType.AST))
+                scope.add(PROJECT)
                 ran += 1
                 continue
             if unlayered and check.check in _LAYER_DEPENDENT:
@@ -164,12 +251,19 @@ def run_ast_scan(
                 continue
             if unlayered and check.check == "no_db_in_service":
                 found = cc.check_db_outside_repository(ctx, check)
+                check_scope = _scope_db_outside_repository(ctx)
             else:
                 found = handler(ctx, check)
+                check_scope = SCOPES[check.check](ctx, check)
             if found is None:  # the check does not apply to this project (e.g. it has no modules)
                 declined += 1
                 continue
+            if not found and not check_scope:
+                # It ran over zero files: no evidence either way (2026-12-09: used to be 100%).
+                declined += 1
+                continue
             violations.extend(found)
+            scope |= check_scope
             ran += 1
 
         # Deduplicate violations by (file, line, message)
@@ -181,17 +275,10 @@ def run_ast_scan(
                 seen.add(key)
                 unique_violations.append(v)
 
-        # Calculate compliance. A boolean rule ("a test suite exists") is all or nothing; scoring
-        # it by violating-file share would turn "missing" into ~99%.
-        if unlayered and any(c.check == host_check for c in rule.ast_checks):
+        forced_zero = unlayered and any(c.check == host_check for c in rule.ast_checks)
+        compliance = compute_compliance(rule.scoring_method, unique_violations, scope) if ran else None
+        if forced_zero:
             compliance = 0.0  # the layer chain does not exist at all
-        elif rule.scoring_method == "boolean":
-            compliance = 0.0 if unique_violations else 100.0
-        elif file_count > 0:
-            violating_files = len(set(v.file for v in unique_violations))
-            compliance = ((file_count - violating_files) / file_count) * 100.0
-        else:
-            compliance = 100.0
 
         results.append(RuleResult(
             rule_id=rule.id,
@@ -199,13 +286,16 @@ def run_ast_scan(
             category=rule.category,
             severity=rule.severity,
             weight=rule.weight,
-            compliance=round(compliance, 1),
+            compliance=compliance if compliance is not None else 0.0,
             violations=unique_violations,
-            files_checked=file_count,
+            files_checked=len(denominator(unique_violations, scope)),
             check_type=CheckType.AST,
-            evaluated=ran > 0,
+            evaluated=compliance is not None,
             unimplemented_checks=unimplemented,
             not_applicable=ran == 0 and declined > 0,
+            scoring_method=rule.scoring_method,
+            scope=scope,
+            forced_zero=forced_zero,
         ))
 
     return results
