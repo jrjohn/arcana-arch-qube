@@ -74,7 +74,7 @@ def test_ci_fail_prints_why(tmp_path):
     out = CliRunner().invoke(main, ["scan", str(proj), "-f", "harmonyos", "--no-ai", "--ci",
                                     "-o", str(tmp_path / "out")])
     assert out.exit_code == 1
-    assert out.output.startswith("arch-qube FAIL: ")
+    assert out.stdout.startswith("arch-qube FAIL: ")
     assert re.search(r"\[CRITICAL\] Only DI Container Imports Impl", out.output)
     assert "presentation/viewmodel/UserViewModel.ets:1" in out.output
 
@@ -84,4 +84,5 @@ def test_ci_pass_stays_quiet(tmp_path):
     out = CliRunner().invoke(main, ["scan", str(proj), "-f", "harmonyos", "--no-ai", "--ci",
                                     "--threshold", "0", "-o", str(tmp_path / "out")])
     assert out.exit_code == 0, out.output
-    assert out.output == ""
+    assert out.stdout == ""  # README-claims banner goes to stderr
+    assert "README CLAIMS NOT CHECKED" in out.stderr

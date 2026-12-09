@@ -25,6 +25,7 @@ from arch_qube.scanners.file_structure import (
     check_layer_exists,
 )
 from arch_qube.scanners import content_checks as cc
+from arch_qube.scanners.readme_claims import check_readme_claims
 from arch_qube.scoring.compliance import PROJECT, compute_compliance, denominator
 
 
@@ -35,6 +36,7 @@ class ScanContext:
     edges: list[ImportEdge]
     project_root: Path  # the scanned path itself (source_root may be a sub-dir such as src/)
     files: list[str] = field(default_factory=list)  # every source file, relative to source_root
+    junit: list[Path] | None = None  # --junit results: claims' tests must have run and passed
 
     def where(self, pred: Callable[[str], bool]) -> set[str]:
         return {f for f in self.files if pred(f)}
@@ -66,6 +68,7 @@ HANDLERS: dict[str, Handler] = {
     "no_db_in_service": cc.check_no_db_in_service,
     "transaction_placement": cc.check_transaction_placement,
     "module_public_api_only": cc.check_module_public_api_only,
+    "readme_claims": lambda c, _: check_readme_claims(c.project_root, c.junit),
 }
 
 
@@ -140,6 +143,7 @@ SCOPES: dict[str, Scope] = {
     "transaction_placement": lambda c, chk: _content_scope(
         c, set(chk.params.get("forbidden_layers", ["controller"])), skip_wiring=False),
     "module_public_api_only": _scope_modules,
+    "readme_claims": _WHOLE_PROJECT,
 }
 
 
@@ -205,6 +209,7 @@ def run_ast_scan(
     profile: FrameworkProfile,
     rules: list[Rule],
     project_root: Path | None = None,
+    junit: list[Path] | None = None,
 ) -> list[RuleResult]:
     """Run all AST-based checks and return results per rule."""
     results: list[RuleResult] = []
@@ -215,7 +220,7 @@ def run_ast_scan(
 
     # Build import graph once — shared across import-based rules
     ctx = ScanContext(source_root, profile, build_import_graph(source_root, profile),
-                      project_root or source_root, files)
+                      project_root or source_root, files, junit)
     unlayered = is_unlayered(source_root, profile)
     host_check = unlayered_host_check(profile)
 

@@ -1,0 +1,19 @@
+id: readme-claims
+name: "README Claims Are Implemented"
+description: >
+  Every feature the README lists must map to a claim in docs/readme-claims.yaml; each claim's
+  wired symbols must be referenced from non-test code outside their defining file, its tests must
+  exist (and, with --junit, have run and passed), and its README snippet must still be in the
+  README. No claims file = NOT EVALUATED (fails from v0.7.0). See docs/readme-claims.md.
+category: common
+severity: critical
+weight: 10
+
+ast_checks:
+  - type: content
+    check: "readme_claims"
+    description: "README features map to wired, tested claims"
+
+scoring:
+  method: boolean
+  pass_threshold: 100

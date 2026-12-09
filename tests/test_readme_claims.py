@@ -1,0 +1,195 @@
+"""README promise gate (rule #23). 2026-12-09: circuit breaker, WASM plugins, SSR and CRDT sync
+were listed in arcana READMEs, had code and tests, and nothing called them."""
+from pathlib import Path
+
+import pytest
+
+from arch_qube.profiles.loader import load_profile
+from arch_qube.rules.loader import load_rules
+from arch_qube.rules.models import Severity
+from arch_qube.scanner import run_ast_scan
+from arch_qube.scanners.readme_claims import check_readme_claims, feature_items
+from arch_qube.scoring.engine import build_report
+
+PROFILES_DIR = Path(__file__).parent.parent / "src" / "arch_qube" / "profiles"
+RULES_DIR = Path(__file__).parent.parent / "src" / "arch_qube" / "rules"
+
+README = """# demo
+
+## Features
+
+- **Circuit breaker** around outbound calls
+- Retry with backoff
+
+| Feature | Notes |
+|---------|-------|
+| Rate limiting | token bucket |
+
+## Install
+
+- not a feature
+"""
+
+CLAIMS = """version: 1
+claims:
+  - id: circuit-breaker
+    readme: "Circuit breaker"
+    wired:
+      - symbol: CircuitBreaker
+        from: src/main.rs
+    tests: [tests/resilience_test.rs, breaker_opens]
+  - id: retry
+    readme: "Retry with backoff"
+    wired: [retry_with_backoff]
+    tests: [retry_gives_up]
+  - id: rate-limit
+    readme: "Rate limiting"
+    wired: [RateLimiter]
+    tests: [limiter_blocks]
+"""
+
+
+def _repo(tmp_path: Path, readme: str = README, claims: str | None = CLAIMS,
+          main_uses_breaker: bool = True) -> Path:
+    (tmp_path / "src").mkdir(parents=True)
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "README.md").write_text(readme)
+    if claims is not None:
+        (tmp_path / "docs").mkdir()
+        (tmp_path / "docs" / "readme-claims.yaml").write_text(claims)
+    (tmp_path / "src" / "resilience.rs").write_text(
+        "pub struct CircuitBreaker;\npub fn retry_with_backoff() {}\npub struct RateLimiter;\n")
+    (tmp_path / "src" / "main.rs").write_text(
+        "use crate::resilience::{retry_with_backoff, RateLimiter};\n"
+        + ("use crate::resilience::CircuitBreaker;\n" if main_uses_breaker else "")
+        + "fn main() { retry_with_backoff(); let _ = RateLimiter; }\n"
+        + "#[cfg(test)]\nmod t { use super::*; #[test] fn limiter_blocks() {} }\n")
+    (tmp_path / "tests" / "resilience_test.rs").write_text(
+        "use demo::resilience::CircuitBreaker;\n#[test] fn breaker_opens() {}\n"
+        "#[test] fn retry_gives_up() {}\n")
+    return tmp_path
+
+
+def _msgs(root: Path, **kw) -> list[str]:
+    found = check_readme_claims(root, **kw)
+    assert found is not None
+    return [v.message for v in found]
+
+
+def test_feature_items_bullets_and_table_rows_only_in_feature_sections():
+    texts = [i.text for i in feature_items(README)]
+    assert texts == ["**Circuit breaker** around outbound calls", "Retry with backoff",
+                     "Rate limiting | token bucket"]
+
+
+def test_d_everything_matches_passes(tmp_path):
+    assert _msgs(_repo(tmp_path)) == []
+
+
+def test_a_readme_feature_without_claim_is_violation(tmp_path):
+    root = _repo(tmp_path, readme=README.replace("- Retry with backoff\n",
+                                                 "- Retry with backoff\n- WASM plugin system\n"))
+    msgs = _msgs(root)
+    assert len(msgs) == 1 and "README 功能沒有對照" in msgs[0] and "WASM" in msgs[0]
+
+
+def test_b_symbol_used_only_by_tests_is_violation(tmp_path):
+    msgs = _msgs(_repo(tmp_path, main_uses_breaker=False))
+    assert any("沒接上" in m and "CircuitBreaker" in m and "只有測試在用" in m for m in msgs)
+
+
+def test_b_symbol_only_in_rust_cfg_test_block_is_not_wired(tmp_path):
+    root = _repo(tmp_path)
+    (root / "src" / "main.rs").write_text(
+        "use crate::resilience::{retry_with_backoff, RateLimiter, CircuitBreaker};\n"
+        "fn main() { retry_with_backoff(); let _ = RateLimiter; let _ = CircuitBreaker; }\n")
+    (root / "src" / "lib.rs").write_text(
+        "pub struct Orphan;\n#[cfg(test)]\nmod tests { fn x() { let _ = super::Orphan; } }\n")
+    (root / "src" / "other.rs").write_text("#[cfg(test)]\nmod tests { fn y() { Orphan; } }\n")
+    claims = CLAIMS + "  - id: orphan\n    readme: \"Retry\"\n    wired: [Orphan]\n    tests: [breaker_opens]\n"
+    (root / "docs" / "readme-claims.yaml").write_text(claims)
+    msgs = _msgs(root)
+    assert any("Orphan" in m and "沒接上" in m for m in msgs)
+
+
+def test_b_entry_file_must_reference_symbol(tmp_path):
+    root = _repo(tmp_path, main_uses_breaker=False)
+    (root / "src" / "server.rs").write_text("use crate::resilience::CircuitBreaker;\n")
+    msgs = _msgs(root)
+    assert len(msgs) == 1 and "入口檔 src/main.rs 沒有引用" in msgs[0]
+
+
+def test_b_missing_test_is_violation(tmp_path):
+    root = _repo(tmp_path, claims=CLAIMS.replace("limiter_blocks", "no_such_test"))
+    assert _msgs(root) == ["[rate-limit] 測試不存在: no_such_test"]
+
+
+def test_c_experimental_without_readme_marker_is_violation(tmp_path):
+    claims = CLAIMS.replace("    wired: [RateLimiter]\n", "    status: experimental\n")
+    msgs = _msgs(_repo(tmp_path, claims=claims))
+    assert len(msgs) == 1 and "標實驗中但 README 沒標" in msgs[0]
+
+
+def test_c_experimental_with_readme_marker_passes_without_wired(tmp_path):
+    claims = CLAIMS.replace("    wired: [RateLimiter]\n", "    status: experimental\n")
+    readme = README.replace("| Rate limiting |", "| Rate limiting (實驗中) |")
+    assert _msgs(_repo(tmp_path, readme=readme, claims=claims)) == []
+
+
+def test_c_claim_snippet_missing_from_readme_is_violation(tmp_path):
+    readme = README.replace("Retry with backoff", "Retries")
+    msgs = _msgs(_repo(tmp_path, readme=readme))
+    assert any("對照檔的原文不在 README" in m for m in msgs)
+    assert any("README 功能沒有對照" in m and "Retries" in m for m in msgs)
+
+
+def test_non_feature_requires_reason(tmp_path):
+    readme = README.replace("- Retry with backoff\n", "- Retry with backoff\n- See docs/\n")
+    ok = CLAIMS + "non_features:\n  - readme: \"See docs/\"\n    reason: navigation link\n"
+    assert _msgs(_repo(tmp_path, readme=readme, claims=ok)) == []
+    bad = CLAIMS + "non_features:\n  - readme: \"See docs/\"\n"
+    assert any("reason" in m for m in _msgs(_repo(tmp_path / "b", readme=readme, claims=bad)))
+
+
+def test_no_claims_file_is_not_evaluated(tmp_path):
+    assert check_readme_claims(_repo(tmp_path, claims=None)) is None
+
+
+def _junit(path: Path, failed: str | None = None) -> Path:
+    cases = "".join(
+        f'<testcase name="{n}" classname="resilience_test">'
+        + ("<failure/>" if n == failed else "") + "</testcase>"
+        for n in ("breaker_opens", "retry_gives_up", "limiter_blocks"))
+    path.write_text(f"<testsuites><testsuite>{cases}</testsuite></testsuites>")
+    return path
+
+
+def test_junit_all_ran_and_passed(tmp_path):
+    root = _repo(tmp_path)
+    assert _msgs(root, junit=[_junit(tmp_path / "j.xml")]) == []
+
+
+def test_junit_failed_or_missing_test_is_violation(tmp_path):
+    root = _repo(tmp_path)
+    msgs = _msgs(root, junit=[_junit(tmp_path / "j.xml", failed="retry_gives_up")])
+    # the named test fails, and so does the path-level reference to the file that contains it
+    assert sorted(m.split(" 這次")[0] for m in msgs) == [
+        "[circuit-breaker] 測試 tests/resilience_test.rs", "[retry] 測試 retry_gives_up"]
+    (tmp_path / "k.xml").write_text("<testsuite><testcase name='other'/></testsuite>")
+    assert len(_msgs(root, junit=[tmp_path / "k.xml"])) == 4  # 4 test refs, none ran
+
+
+@pytest.mark.parametrize("case,expect_pass", [("good", True), ("unwired", False), ("none", None)])
+def test_full_scan_rule_is_critical_and_blocks(tmp_path, case, expect_pass):
+    root = _repo(tmp_path, claims=None if case == "none" else CLAIMS,
+                 main_uses_breaker=case != "unwired")
+    rules = [r for r in load_rules(RULES_DIR) if r.id == "readme-claims"]
+    assert rules and rules[0].severity == Severity.CRITICAL
+    profile = load_profile(PROFILES_DIR, "rust")
+    [res] = run_ast_scan(root / "src", profile, rules, project_root=root)
+    if expect_pass is None:
+        assert res.evaluated is False
+        return
+    assert res.evaluated is True and res.passed is expect_pass
+    report = build_report([res], "rust", str(root), 2, 95.0)
+    assert report.passed is expect_pass

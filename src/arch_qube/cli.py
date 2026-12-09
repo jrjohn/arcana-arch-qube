@@ -83,6 +83,9 @@ def main():
 @click.option("--api-key", envvar="ANTHROPIC_API_KEY", default=None, help="Claude API key")
 @click.option("--ai-model", envvar="ARCH_QUBE_AI_MODEL", default=None,
               help="Claude model for AI checks (env ARCH_QUBE_AI_MODEL; default claude-sonnet-5-5)")
+@click.option("--junit", "junit_paths", multiple=True, type=click.Path(exists=True),
+              help="JUnit XML from this CI run: README claims' tests must have run and passed "
+                   "(repeatable)")
 def scan(
     path: str,
     framework: str,
@@ -98,6 +101,7 @@ def scan(
     base_branch: str,
     api_key: str | None,
     ai_model: str | None,
+    junit_paths: tuple[str, ...] = (),
 ):
     """Scan a project for architecture compliance."""
     source_root = Path(path).resolve()
@@ -161,7 +165,8 @@ def scan(
             console.print(f"Diff mode: {len(changed_files)} changed file(s)\n")
 
     # Run AST scan
-    results = run_ast_scan(effective_root, profile, rules, project_root=source_root)
+    results = run_ast_scan(effective_root, profile, rules, project_root=source_root,
+                           junit=[Path(j) for j in junit_paths] or None)
 
     # Run AI scan (unless --no-ai)
     ai_stats = None
@@ -213,6 +218,10 @@ def scan(
     if "badge" in fmt_list:
         (out_path / "arch-qube-badge.md").write_text(generate_badge_markdown(report))
 
+    banner = readme_claims_banner(report)
+    if banner:
+        click.echo(banner, err=True)
+
     # CI exit code
     if report.passed:
         if not ci:
@@ -226,6 +235,17 @@ def scan(
             # Until 0.5.7 a --ci FAIL printed nothing: the job went red and the log never said why.
             click.echo(format_ci_failure(report, ci_max_locations), err=False)
         sys.exit(1)
+
+
+def readme_claims_banner(report) -> str | None:
+    """Loud notice when the README promise gate could not run (no docs/readme-claims.yaml)."""
+    from arch_qube.scanners.readme_claims import CLAIMS_FILE, NOT_CHECKED_BANNER
+    for r in report.rule_results:
+        if r.rule_id == "readme-claims" and not r.evaluated:
+            return (f"!!! {NOT_CHECKED_BANNER}: no {CLAIMS_FILE}. Nothing verifies that the "
+                    "README's features are implemented, wired and tested. "
+                    "From v0.7.0 a missing claims file fails the build (docs/readme-claims.md).")
+    return None
 
 
 _SEVERITY_ORDER = {"critical": 0, "major": 1, "minor": 2, "info": 3}
