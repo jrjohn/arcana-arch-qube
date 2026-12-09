@@ -13,8 +13,16 @@ class Severity(Enum):
 
 
 class CheckType(Enum):
+    # "AST" is a historical name kept for compatibility (rule YAML, JSON/Sonar output). These checks
+    # are STATIC, not syntax-tree based: imports are read with a per-language regex into an import
+    # graph, plus file-layout and content patterns. See docs/tree-sitter-migration.md.
     AST = "ast"
     AI = "ai"
+
+
+# Human-readable description of what CheckType.AST actually is, printed in reports.
+STATIC_ANALYSIS_KIND = ("import-graph (regex-parsed imports) + file-layout/content patterns; "
+                        "not a syntax-tree (AST) parser")
 
 
 @dataclass
@@ -46,6 +54,13 @@ class RuleResult:
     unimplemented_checks: list[str] = field(default_factory=list)
     # True when every implemented check declined because it cannot apply here (no modules, ...)
     not_applicable: bool = False
+    # "percentage" or "boolean" (all or nothing) — from the rule; every rescoring must honour it
+    scoring_method: str = "percentage"
+    # files (relative paths, or "." for the project as a whole) the rule's checks actually judged:
+    # the compliance denominator. Not serialised.
+    scope: set[str] = field(default_factory=set, repr=False)
+    # structural failure (e.g. no layers at all): compliance stays 0 whatever else is merged in
+    forced_zero: bool = False
 
     @property
     def weighted_score(self) -> float:

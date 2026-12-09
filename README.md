@@ -1,6 +1,6 @@
 <p align="center">
   <img src=".github/badges/architecture-qube-ai-powered-gold-f05748ed.svg" alt="Architecture Qube">
-  <img src=".github/badges/rules-21-blue-91c5e8b8.svg" alt="Rules">
+  <img src=".github/badges/rules-22-blue.svg" alt="Rules">
   <img src=".github/badges/profiles-14-blue-c608af55.svg" alt="Profiles">
   <img src=".github/badges/tests-19-passing-brightgreen-cb763307.svg" alt="Tests">
   <img src=".github/badges/license-mit-green-544c7119.svg" alt="License">
@@ -28,10 +28,10 @@
 ```bash
 pip install -e .
 
-# AST-only scan (free, ~0.5s)
+# Static scan only (free, ~0.5s)
 arch-qube scan ./src --framework angular
 
-# AST + AI semantic analysis
+# Static scan + AI semantic analysis
 arch-qube scan ./src --framework springboot --api-key $ANTHROPIC_API_KEY
 
 # PR mode: only scan changed files
@@ -63,8 +63,8 @@ PASS — 100.0/100 (A+)
 ```
 arch-qube scan ./src --framework angular --ci
         │
-        ├── Stage 1: AST Scanner (free, ~0.5s)
-        │   ├── Import graph → layer direction violations
+        ├── Stage 1: Static scanner (free, ~0.5s) — regex import graph, NOT a syntax tree
+        │   ├── Import graph (regex-parsed imports) → layer direction violations
         │   ├── File structure → impl/ colocation
         │   ├── Naming → *Impl convention
         │   └── Annotations → @Transactional placement
@@ -73,7 +73,7 @@ arch-qube scan ./src --framework angular --ci
         │   ├── Semantic analysis (business logic in boundary?)
         │   ├── MVVM I/O/E pattern compliance
         │   ├── Cache strategy verification
-        │   └── Results cached by file hash
+        │   └── Results cached by model + prompt hash
         │
         └── Output
             ├── JSON report
@@ -123,7 +123,29 @@ arch-qube scan ./src --framework angular --ci
 | 20 | Controller Uses DTO | Major | 3 | AI |
 | 21 | Repository Cannot Call Service | Critical | 2 | AST |
 
-**Add a rule = add a YAML file.** No code changes needed.
+### Modules (All Platforms)
+
+| # | Rule | Severity | Weight | Check |
+|---|------|----------|--------|-------|
+| 22 | Module Boundary (public API only) | Major | 5 | AST |
+
+**Add a rule = add a YAML file** (plus a handler in `scanner.py` for any new check name).
+
+> **About "AST":** the `Check` column, `ast_checks:` in rule YAML and `check_type: "ast"` in reports
+> are historical names kept for compatibility. These checks do **not** parse a syntax tree: imports
+> are read with a per-language regex into an import graph, plus file-layout and content patterns.
+> Multi-line imports, macros, conditional compilation and re-exports can be missed. A tree-sitter
+> migration is planned: [docs/tree-sitter-migration.md](docs/tree-sitter-migration.md).
+
+### Scoring
+
+- A rule's compliance = files without a violation / **files that rule actually checked**
+  (`files_checked` in the JSON report) — not every file in the project. A service-only rule with
+  1 bad service out of 5 scores 80%, however many other files the project has.
+- A rule whose checks looked at zero files is **NOT EVALUATED** and excluded from the score.
+- `scoring.method: boolean` rules are all or nothing (any violation = 0%), including when the
+  violation comes from the AI stage.
+- Score = weighted average over evaluated rules; any critical violation fails the gate.
 
 ---
 
@@ -195,7 +217,7 @@ arch-qube scan ./src --framework angular --no-ai --ci --diff-only
 
 ## AI Analysis
 
-Stage 2 uses Claude API for semantic checks that AST cannot detect:
+Stage 2 uses Claude API for semantic checks the static scan cannot detect:
 
 - **Business logic in Controller** — is this `if/else` domain logic or routing?
 - **MVVM I/O/E compliance** — does the ViewModel have proper input/output/effect segments?
@@ -204,9 +226,9 @@ Stage 2 uses Claude API for semantic checks that AST cannot detect:
 
 **Cost control:**
 - Only scans changed files in PR mode (`--diff-only`)
-- Results cached by file SHA-256 hash
+- Results cached by a hash of model + full prompt (switching model or editing a prompt template invalidates the cache)
 - Skip files > 50KB
-- Uses claude-sonnet-4 for fast, cost-effective analysis
+- Model: `claude-sonnet-5-5` by default; override with `--ai-model` or `ARCH_QUBE_AI_MODEL`
 - ~$0.01 per PR
 
 ---
@@ -224,10 +246,11 @@ Options:
   -o, --output PATH       Output directory (default: arch-qube-reports/)
   --format TEXT           json,markdown,sonar,junit,badge (default: json,markdown)
   --ci                    CI mode: exit 1 on fail
-  --no-ai                 Skip AI analysis (AST only)
+  --no-ai                 Skip AI analysis (static scan only)
   --diff-only             Only scan git-changed files
   --base-branch TEXT      Base branch for diff (default: main)
   --api-key TEXT          Claude API key (or ANTHROPIC_API_KEY env)
+  --ai-model TEXT         Claude model for AI checks (or ARCH_QUBE_AI_MODEL env; default claude-sonnet-5-5)
 
 Exit codes:
   0  PASS (score >= threshold)

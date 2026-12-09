@@ -4,7 +4,7 @@ from __future__ import annotations
 from arch_qube import package_version
 import json
 from datetime import datetime, timezone
-from arch_qube.rules.models import ScanReport
+from arch_qube.rules.models import STATIC_ANALYSIS_KIND, ScanReport
 
 
 def generate_json(report: ScanReport) -> str:
@@ -17,6 +17,9 @@ def generate_json(report: ScanReport) -> str:
             "scan_date": datetime.now(timezone.utc).isoformat(),
             "source_root": report.source_root,
             "files_scanned": report.files_scanned,
+            # check_type "ast" below is a historical name: see this field for what it really is
+            "static_analysis": STATIC_ANALYSIS_KIND,
+            "compliance_denominator": "files the rule checked (files_checked), not files_scanned",
         },
         "score": {
             "total": report.total_score,
