@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/jrjohn/arcana-arch-qube/compare/v0.6.0...v0.7.0) (2026-12-09)
+
+
+### Features
+
+* **rules:** README 承諾閘 ([#23](https://github.com/jrjohn/arcana-arch-qube/issues/23) readme-claims) —— README 列的功能必須有接上、有測試 ([#36](https://github.com/jrjohn/arcana-arch-qube/issues/36)) ([a354dc7](https://github.com/jrjohn/arcana-arch-qube/commit/a354dc7bc899455fd8112490d1debefe24253ed2))
+
 ## [0.6.0](https://github.com/jrjohn/arcana-arch-qube/compare/v0.5.8...v0.6.0) (2026-12-09)
 
 
