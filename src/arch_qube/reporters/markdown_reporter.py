@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from arch_qube import package_version
-from arch_qube.rules.models import ScanReport
+from arch_qube.rules.models import STATIC_ANALYSIS_KIND, ScanReport
 
 
 def generate_markdown(report: ScanReport) -> str:
@@ -20,17 +20,20 @@ def generate_markdown(report: ScanReport) -> str:
         *([f"**Import parsing:** " + "; ".join(
             f"`{ext}` {info['mode']}" for ext, info in report.import_parsers.items()), ""]
           if report.import_parsers else []),
+        f"Static checks: {STATIC_ANALYSIS_KIND}. "
+        f"Compliance = files without a violation / files the rule checked.",
+        f"",
         f"## Rules",
         f"",
-        f"| Rule | Severity | Compliance | Status |",
-        f"|------|----------|------------|--------|",
+        f"| Rule | Severity | Compliance | Files checked | Status |",
+        f"|------|----------|------------|---------------|--------|",
     ]
 
     for r in sorted(report.evaluated_results, key=lambda x: x.compliance):
         status_mark = "PASS" if r.passed else "FAIL"
         lines.append(
             f"| {r.rule_name} | {r.severity.value} | "
-            f"{r.compliance:.0f}% | {status_mark} |"
+            f"{r.compliance:.0f}% | {r.files_checked} | {status_mark} |"
         )
 
     if report.not_evaluated:

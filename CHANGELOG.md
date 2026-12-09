@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.8](https://github.com/jrjohn/arcana-arch-qube/compare/v0.5.7...v0.5.8) (2026-12-09)
+
+
+### Bug Fixes
+
+* **scoring:** 合規率分母改為規則實際檢查的檔案、AI 合併遵守 scoring_method、模型可設定且快取含模型與 prompt ([#33](https://github.com/jrjohn/arcana-arch-qube/issues/33)) ([eefa071](https://github.com/jrjohn/arcana-arch-qube/commit/eefa07193af72e503e731c26eb0489173a0406ed))
+
 ## [0.5.7](https://github.com/jrjohn/arcana-arch-qube/compare/v0.5.6...v0.5.7) (2026-11-25)
 
 

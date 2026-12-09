@@ -14,6 +14,7 @@ from arch_qube.profiles.loader import load_profile, resolve_source_root
 from arch_qube.scanner import run_ast_scan
 from arch_qube.scanners.import_graph import import_parser_report
 from arch_qube.scoring.engine import build_report
+from arch_qube.scoring.compliance import merge_ai_results
 from arch_qube.reporters.json_reporter import generate_json
 from arch_qube.reporters.markdown_reporter import generate_markdown
 from arch_qube.reporters.sonar_reporter import generate_sonar_issues
@@ -81,6 +82,8 @@ def main():
 @click.option("--diff-only", is_flag=True, help="Only scan changed files (git diff)")
 @click.option("--base-branch", default="main", help="Base branch for diff (default: main)")
 @click.option("--api-key", envvar="ANTHROPIC_API_KEY", default=None, help="Claude API key")
+@click.option("--ai-model", envvar="ARCH_QUBE_AI_MODEL", default=None,
+              help="Claude model for AI checks (env ARCH_QUBE_AI_MODEL; default claude-sonnet-5-5)")
 def scan(
     path: str,
     framework: str,
@@ -95,6 +98,7 @@ def scan(
     diff_only: bool,
     base_branch: str,
     api_key: str | None,
+    ai_model: str | None,
 ):
     """Scan a project for architecture compliance."""
     source_root = Path(path).resolve()
@@ -143,7 +147,9 @@ def scan(
     if not ci:
         console.print(f"\n[bold]Architecture Qube[/bold] scanning [cyan]{framework}[/cyan]")
         console.print(f"Source: {effective_root}")
-        console.print(f"Rules: {len(rules)} loaded\n")
+        console.print(f"Rules: {len(rules)} loaded")
+        console.print("[dim]Static checks: import-graph (regex) + file/content patterns — "
+                      "not a syntax-tree parser[/dim]\n")
 
     # Diff mode: only scan changed files
     changed_files = None
@@ -168,25 +174,10 @@ def scan(
             effective_root, profile, rules,
             changed_files=changed_files,
             api_key=api_key,
+            model=ai_model,
         )
-        # Merge AI results: update existing rules or add new
-        ast_rule_ids = {r.rule_id for r in results}
-        for ai_r in ai_results:
-            if ai_r.rule_id in ast_rule_ids:
-                # Merge violations into existing AST result
-                for existing in results:
-                    if existing.rule_id == ai_r.rule_id:
-                        existing.evaluated = True  # the AI check ran for this rule
-                        existing.violations.extend(ai_r.violations)
-                        if ai_r.violations:
-                            violating = len(set(v.file for v in existing.violations))
-                            if existing.files_checked > 0:
-                                existing.compliance = round(
-                                    ((existing.files_checked - violating) / existing.files_checked) * 100.0, 1
-                                )
-                        break
-            else:
-                results.append(ai_r)
+        # Same compliance formula as the static scan, honouring each rule's scoring_method.
+        results = merge_ai_results(results, ai_results)
 
     # Count files
     file_count = sum(
