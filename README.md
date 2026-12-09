@@ -85,6 +85,25 @@ arch-qube scan ./src --framework angular --ci
 
 ---
 
+### Import parsing (tree-sitter)
+
+The import graph is built from real syntax trees (tree-sitter, grammars pinned in
+`pyproject.toml`), so a commented-out import, an import written inside a string/docstring, or an
+import split over several lines (`import {\n A,\n} from`, `use a::{b, c::d}`, Go `import ( ... )`,
+Java `import a.b.*;`, indented Python imports) is read the way the compiler reads it.
+
+| Extensions | Parser |
+|---|---|
+| `.rs` `.py` `.ts` `.tsx` `.js` `.kt` `.java` `.swift` `.go` `.c` `.cpp/.hpp/.h` `.cs` | tree-sitter, own grammar |
+| `.ets` (ArkTS) | tree-sitter **TypeScript** grammar (no ArkTS grammar is published; imports are plain TS) |
+| `.vue` | tree-sitter TypeScript on the `<script>` blocks |
+
+`index.ts` re-exporting its own sub-module (`export * from './impl/x'`) is module structure, not
+a dependency (same as Rust `pub use child::X`). If a grammar cannot load, that language falls back
+to the old line regex and the report says so (`meta.import_parsers` in JSON, a line in Markdown and
+on the console; `--ci` prints fallbacks to stderr). `ARCH_QUBE_NO_TREE_SITTER=all|<grammar>,...`
+forces the fallback.
+
 ## Rules
 
 ### Common (All Platforms)

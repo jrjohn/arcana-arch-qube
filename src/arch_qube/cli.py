@@ -12,6 +12,7 @@ from rich.table import Table
 from arch_qube.rules.loader import load_rules
 from arch_qube.profiles.loader import load_profile, resolve_source_root
 from arch_qube.scanner import run_ast_scan
+from arch_qube.scanners.import_graph import import_parser_report
 from arch_qube.scoring.engine import build_report
 from arch_qube.scoring.compliance import merge_ai_results
 from arch_qube.reporters.json_reporter import generate_json
@@ -192,10 +193,17 @@ def scan(
 
     # Build report
     report = build_report(results, framework, str(effective_root), file_count, threshold)
+    report.import_parsers = import_parser_report(profile)
 
     # Display results
     if not ci:
         _print_table(report)
+        for ext, info in report.import_parsers.items():
+            console.print(f"[dim]imports {ext}: {info['mode']}[/dim]")
+    else:
+        for ext, info in report.import_parsers.items():
+            if info["mode"].startswith("regex fallback") or info["files"]["regex"]:
+                click.echo(f"arch-qube: imports {ext}: {info['mode']}", err=True)
 
     # Show AI stats
     if ai_stats and not ci and ai_stats.api_calls > 0:

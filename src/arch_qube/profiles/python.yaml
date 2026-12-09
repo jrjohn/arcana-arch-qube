@@ -35,6 +35,8 @@ import_pattern: "^(?:from|import)\\s+([a-zA-Z0-9_.]+)"
 di_container_files:
   - "**/di_container.py"
   - "**/container.py"
+  - "**/Container.py"               # arcana-cloud-python: app/Container.py
+  - "**/containers.py"              # dependency-injector convention
   - "**/dependencies.py"
   - "**/factory.py"                 # communication/factory.py picks the per-mode implementation
   - "**/impl/__init__.py"           # an impl package re-exporting its own classes

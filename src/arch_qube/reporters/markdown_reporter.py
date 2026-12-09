@@ -17,6 +17,9 @@ def generate_markdown(report: ScanReport) -> str:
         f"**Score:** {report.total_score} / 100 ({report.grade}) | "
         f"**Status:** {status}",
         f"",
+        *([f"**Import parsing:** " + "; ".join(
+            f"`{ext}` {info['mode']}" for ext, info in report.import_parsers.items()), ""]
+          if report.import_parsers else []),
         f"Static checks: {STATIC_ANALYSIS_KIND}. "
         f"Compliance = files without a violation / files the rule checked.",
         f"",

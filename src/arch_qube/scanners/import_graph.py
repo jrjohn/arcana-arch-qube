@@ -6,6 +6,7 @@ import re
 
 from arch_qube.profiles.loader import FrameworkProfile
 from arch_qube.rules.models import Violation, CheckType
+from arch_qube.scanners import ts_imports
 
 
 @dataclass
@@ -23,6 +24,7 @@ def build_import_graph(
 ) -> list[ImportEdge]:
     """Walk source files and extract all import edges with layer classification."""
     edges: list[ImportEdge] = []
+    LAST_PARSE_STATS.clear()
     rust_ws = profile.import_resolver == "rust_workspace"
     crates = _rust_crate_dirs(source_root) if rust_ws else {}
 
@@ -189,46 +191,78 @@ def check_impl_import_restriction(
 def _parse_file_imports(
     fpath: Path, profile: FrameworkProfile
 ) -> list[tuple[int, str]]:
-    """Parse imports from a file, returning (line_number, target) pairs."""
-    import re
+    """Parse imports from a file, returning (line_number, target) pairs.
 
+    Imports come from the tree-sitter syntax tree when the grammar loads (comments, strings and
+    multi-line imports handled); otherwise from the profile's line regex (see ts_imports)."""
     try:
-        lines = fpath.read_text(encoding="utf-8", errors="ignore").splitlines()
+        text = fpath.read_text(encoding="utf-8", errors="ignore")
     except OSError:
         return []
 
+    raw = ts_imports.extract_imports(fpath.suffix, text)
+    _record(fpath.suffix, raw is not None)
+    if raw is not None and fpath.stem == "index":
+        # A barrel re-exporting its own sub-modules (`export * from './impl/x'` in index.ts) is
+        # module structure, not a dependency -- the same exemption Rust's `pub use child::X` has.
+        raw = [(i, t) for i, t in raw if not (t.startswith("./") and ts_imports.is_reexport(i, t))]
     if fpath.suffix == ".go":
-        return _parse_go_imports(lines)
+        # Go import paths are used as written (no relative / dotted-name resolution).
+        return raw if raw is not None else _parse_go_imports(text.splitlines())
 
-    results: list[tuple[int, str]] = []
-    pattern = re.compile(profile.import_pattern)
+    if raw is None:
+        pattern = re.compile(profile.import_pattern)
+        raw = []
+        for i, line in enumerate(text.splitlines(), 1):
+            m = pattern.search(line)
+            if m:
+                raw.append((i, m.group(1)))
+    return [(i, _normalize_target(t, fpath, profile)) for i, t in raw]
 
-    for i, line in enumerate(lines, 1):
-        m = pattern.search(line)
-        if m:
-            target = m.group(1)
-            # For relative imports in TS/JS, try to resolve
-            if target.startswith("."):
-                from arch_qube.scanners.parsers.typescript import resolve_import
-                source_root = fpath
-                # Walk up to find source root
-                for sr in profile.source_roots:
-                    try:
-                        root = _find_source_root(fpath, sr)
-                        if root:
-                            resolved = resolve_import(fpath, target, root)
-                            if resolved:
-                                target = resolved
-                            break
-                    except Exception:
-                        pass
-            # For Java imports, extract layer path
-            elif "." in target and not target.startswith("."):
-                from arch_qube.scanners.parsers.java import import_to_layer_path
-                target = import_to_layer_path(target)
 
-            results.append((i, target))
-    return results
+def _normalize_target(target: str, fpath: Path, profile: FrameworkProfile) -> str:
+    # For relative imports in TS/JS, try to resolve
+    if target.startswith("."):
+        from arch_qube.scanners.parsers.typescript import resolve_import
+        # Walk up to find source root
+        for sr in profile.source_roots:
+            try:
+                root = _find_source_root(fpath, sr)
+                if root:
+                    resolved = resolve_import(fpath, target, root)
+                    if resolved:
+                        target = resolved
+                    break
+            except Exception:
+                pass
+    # For Java imports, extract layer path
+    elif "." in target:
+        from arch_qube.scanners.parsers.java import import_to_layer_path
+        target = import_to_layer_path(target)
+    return target
+
+
+# Which parser produced each extension's imports in the last build_import_graph() call:
+# {ext: {"tree_sitter": files, "regex": files}}. Reported so a fallback is never silent.
+LAST_PARSE_STATS: dict[str, dict[str, int]] = {}
+
+
+def _record(ext: str, used_tree_sitter: bool) -> None:
+    d = LAST_PARSE_STATS.setdefault(ext, {"tree_sitter": 0, "regex": 0})
+    d["tree_sitter" if used_tree_sitter else "regex"] += 1
+
+
+def import_parser_report(profile: FrameworkProfile) -> dict[str, dict]:
+    """{ext: {"mode": "tree-sitter (...)" | "regex fallback (...)", "files": {...}}} for every
+    extension the profile scans."""
+    out = {}
+    for ext in profile.file_extensions:
+        stats = LAST_PARSE_STATS.get(ext, {"tree_sitter": 0, "regex": 0})
+        mode = ts_imports.mode_for_ext(ext)
+        if stats["regex"] and stats["tree_sitter"]:
+            mode += f"; {stats['regex']} file(s) fell back to regex"
+        out[ext] = {"mode": mode, "files": stats}
+    return out
 
 
 _RUST_USE = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?use\s+(?:::)?([A-Za-z0-9_:]+)")
@@ -332,7 +366,17 @@ def _expand_use(tree: str) -> list[str]:
 
 
 def _rust_use_statements(lines: list[str]):
-    """(line number, is_pub, [use paths]) per `use` statement, spanning lines until its `;`."""
+    """(line number, is_pub, [use paths]) per `use` declaration in the syntax tree; the line
+    regex below is the fallback when the rust grammar is unavailable."""
+    stmts = ts_imports.rust_use_statements("\n".join(lines))
+    _record(".rs", stmts is not None)
+    if stmts is not None:
+        for line, is_pub, tree in stmts:
+            tree = tree.strip()
+            if tree.startswith("::"):
+                tree = tree[2:]
+            yield line, is_pub, [p for p in _expand_use(tree) if p]
+        return
     i, n = 0, len(lines)
     while i < n:
         m = _RUST_USE_HEAD.match(lines[i])
