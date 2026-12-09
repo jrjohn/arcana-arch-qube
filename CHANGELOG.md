@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/jrjohn/arcana-arch-qube/compare/v0.5.8...v0.6.0) (2026-12-09)
+
+
+### Features
+
+* **import-graph:** 用 tree-sitter 語法樹解析 import,取代逐行 regex ([#35](https://github.com/jrjohn/arcana-arch-qube/issues/35)) ([f79cd9a](https://github.com/jrjohn/arcana-arch-qube/commit/f79cd9aa62f5edf54d545d534ebfa0d2ebf4b9a4))
+
 ## [0.5.8](https://github.com/jrjohn/arcana-arch-qube/compare/v0.5.7...v0.5.8) (2026-12-09)
 
 
