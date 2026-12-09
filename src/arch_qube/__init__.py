@@ -1,5 +1,5 @@
 """Architecture Qube — AI-powered Architecture Quality Gate."""
-__version__ = "0.5.7"
+__version__ = "0.5.8"
 
 
 def package_version() -> str:
