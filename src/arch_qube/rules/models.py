@@ -111,6 +111,8 @@ class ScanReport:
     passed: bool
     threshold: float
     rule_results: list[RuleResult] = field(default_factory=list)
+    # {ext: {"mode": "tree-sitter (...)" | "regex fallback (...)", "files": {...}}}
+    import_parsers: dict = field(default_factory=dict)
 
     @property
     def evaluated_results(self) -> list[RuleResult]:

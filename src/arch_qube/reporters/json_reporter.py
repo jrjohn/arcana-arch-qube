@@ -17,6 +17,7 @@ def generate_json(report: ScanReport) -> str:
             "scan_date": datetime.now(timezone.utc).isoformat(),
             "source_root": report.source_root,
             "files_scanned": report.files_scanned,
+            "import_parsers": report.import_parsers,
             # check_type "ast" below is a historical name: see this field for what it really is
             "static_analysis": STATIC_ANALYSIS_KIND,
             "compliance_denominator": "files the rule checked (files_checked), not files_scanned",

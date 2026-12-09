@@ -128,3 +128,20 @@ def test_rust_pub_use_raw_impl_reexport_is_structure(tmp_path):
     _write(crates, "arcana-service/src/impl/user_service_impl.rs", "pub struct UserServiceImpl;\n")
     _write(crates, "arcana-service/src/service.rs", "pub trait UserService {}\n")
     assert _rule03(crates, "rust").violations == []
+
+
+def test_python_capitalised_container_is_composition_root(tmp_path):
+    """arcana-cloud-python wires everything in app/Container.py; fnmatch is case-sensitive on
+    the glob, so `**/container.py` alone left it reported. Other files importing Impl still are."""
+    app = tmp_path / "app"
+    _write(app, "services/impl/user_service_impl.py", "class UserServiceImpl: ...\n")
+    _write(app, "services/__init__.py", "")
+    _write(app, "Container.py", "from app.services.impl.user_service_impl import UserServiceImpl\n")
+    _write(app, "containers.py", "from app.services.impl.user_service_impl import UserServiceImpl\n")
+    _write(app, "scheduled_tasks.py",
+           "from app.services.impl.user_service_impl import UserServiceImpl\n")
+    p = load_profile(PROFILES_DIR, "python")
+    assert p.is_di_container("Container.py") and p.is_di_container("containers.py")
+    assert not p.is_di_container("scheduled_tasks.py")
+    flagged = sorted(v.file for v in _rule03(app, "python").violations)
+    assert flagged == ["scheduled_tasks.py"]
