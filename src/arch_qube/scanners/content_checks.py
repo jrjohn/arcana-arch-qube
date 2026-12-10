@@ -34,8 +34,12 @@ def _is_test_path(rel: str) -> bool:
     tests.rs or *_tests.rs (`#[cfg(test)] mod tests;`), so they carry no .test. marker."""
     lower = "/" + rel.lower()
     name = lower.rsplit("/", 1)[-1]
+    # Xcode / Swift Package test targets live in a folder named <Target>Tests or <Target>UITests
+    # (arcana-iosTests/), never tests/ — the same "ends with Tests" rule the layer scan uses.
+    xcode_test_dir = any(seg.endswith("Tests") for seg in rel.split("/")[:-1])
     return (any(p in lower for p in (".spec.", ".test.", "_test.", "_spec.", "mock", "stub.",
                                      "fixture", "/test/", "/tests/", "/__tests__/"))
+            or xcode_test_dir
             or name == "tests.rs" or name.endswith("_tests.rs"))
 
 
