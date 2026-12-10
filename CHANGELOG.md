@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/jrjohn/arcana-arch-qube/compare/v0.7.0...v0.7.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **rule-03:** Rust 同一個 Impl 拆在多個檔案不再誤判為引用其他 Impl ([#40](https://github.com/jrjohn/arcana-arch-qube/issues/40)) ([ce42d9c](https://github.com/jrjohn/arcana-arch-qube/commit/ce42d9c94d960097f8d05591837e9ea8ea50b019))
+
 ## [0.7.0](https://github.com/jrjohn/arcana-arch-qube/compare/v0.6.0...v0.7.0) (2026-12-09)
 
 
