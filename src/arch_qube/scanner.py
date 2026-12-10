@@ -53,7 +53,7 @@ HANDLERS: dict[str, Handler] = {
     "no_upward_imports": lambda c, _: check_layer_direction(c.edges, c.profile),
     "no_skip_imports": lambda c, _: check_layer_direction(c.edges, c.profile),
     "impl_import_only_di": lambda c, _: (
-        check_impl_import_restriction(c.edges, c.profile)
+        check_impl_import_restriction(c.edges, c.profile, c.source_root)
         + (check_swift_impl_references(c.source_root, c.profile)
            if ".swift" in c.profile.file_extensions else [])),
     "impl_in_subdir": lambda c, _: check_impl_colocation(c.source_root, c.profile),

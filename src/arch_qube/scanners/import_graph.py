@@ -150,9 +150,55 @@ def _is_own_declaration(source_file: str, target: str) -> bool:
     return bool(src) and src == _decl_stem(target)
 
 
+_RUST_IMPL_STRUCT = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:struct|enum)\s+(\w+Impl)\b", re.M)
+
+
+def _rust_type_name(target: str) -> str:
+    return target.replace("\\", "/").rstrip("/").split("/")[-1]
+
+
+def _rust_extends_same_impl(source_root: Path | None, edge: ImportEdge) -> bool:
+    """Rust spreads ONE implementation over several files: `impl Foo for BarImpl` in a sibling
+    file, `mod bar_impl/{growth,media}.rs` doing `use super::BarImpl; impl BarImpl { .. }`, or
+    a private helper `fn create(d: &BarImpl, ..)`. Such a file is BarImpl's own code, the Rust
+    counterpart of FooImpl.cpp including its own header -- not another implementation.
+
+    Still reported: a file that defines a DIFFERENT *Impl type (BarImpl building QuxImpl is
+    the Impl-to-Impl coupling rule 03 exists to catch), and any file that merely uses BarImpl
+    without extending it (2026-12-10: 10 of 13 hits on the Somnics bot were the former kind)."""
+    if source_root is None or not edge.source_file.endswith(".rs"):
+        return False
+    if not _in_impl_dir(edge.source_file):
+        return False
+    t = _rust_type_name(edge.target_import)
+    if not t.lower().endswith("impl") or not t.isidentifier():
+        return False
+    try:
+        text = (source_root / edge.source_file).read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return False
+    if any(name != t for name in _RUST_IMPL_STRUCT.findall(text)):
+        return False  # this file is (also) another implementation
+    tn = re.escape(t)
+    # child module of the type's own module: impl/bar_impl/growth.rs -> impl/bar_impl/BarImpl
+    # (only when that module is named after the type -- `crate::FooImpl` resolves to src/,
+    # which every file sits under)
+    mod_dir = edge.target_import.replace("\\", "/").replace("r#", "").rsplit("/", 1)[0]
+    snake = re.sub(r"(?<!^)(?=[A-Z])", "_", t).lower()
+    if (mod_dir.rsplit("/", 1)[-1] == snake
+            and edge.source_file.replace("\\", "/").startswith(mod_dir + "/")):
+        return True
+    # `impl BarImpl {` / `impl Trait for BarImpl {`
+    if re.search(rf"\bimpl\b(?:<[^{{;]*>)?[^{{;]*?\b{tn}\b\s*(?:<[^{{;]*>)?\s*(?:where\b[^{{;]*)?\{{", text):
+        return True
+    # helper taking the implementation as its receiver: fn f(d: &BarImpl, ..)
+    return bool(re.search(rf"\bfn\s+\w+\s*(?:<[^>]*>)?\s*\(\s*\w+\s*:\s*&\s*(?:mut\s+)?{tn}\b", text))
+
+
 def check_impl_import_restriction(
     edges: list[ImportEdge],
     profile: FrameworkProfile,
+    source_root: Path | None = None,
 ) -> list[Violation]:
     """Check that only DI container files import *Impl (Rule #3)."""
     violations: list[Violation] = []
@@ -176,6 +222,11 @@ def check_impl_import_restriction(
         # library's org.quartz.impl.matchers) are not other implementations: only an import
         # NAMED *Impl counts when the importer is itself inside an impl/ package.
         if _in_impl_dir(edge.source_file) and not _named_impl(edge.target_import):
+            continue
+
+        # Rust: a file that is part of the SAME implementation (extra impl blocks / child
+        # module / receiver helper) -- see _rust_extends_same_impl.
+        if _rust_extends_same_impl(source_root, edge):
             continue
 
         violations.append(Violation(
