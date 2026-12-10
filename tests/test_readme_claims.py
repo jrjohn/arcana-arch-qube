@@ -193,3 +193,24 @@ def test_full_scan_rule_is_critical_and_blocks(tmp_path, case, expect_pass):
     assert res.evaluated is True and res.passed is expect_pass
     report = build_report([res], "rust", str(root), 2, 95.0)
     assert report.passed is expect_pass
+
+
+def test_xcode_test_target_folder_counts_as_tests(tmp_path):
+    """Swift tests live in <Target>Tests/ (arcana-iosTests/FooTests.swift), not tests/: their
+    test names were reported as missing and the symbols they use counted as wired (2026-12-10)."""
+    (tmp_path / "README.md").write_text("# x\n\n## Features\n\n- Offline sync\n")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "readme-claims.yaml").write_text(
+        "version: 1\nclaims:\n  - id: sync\n    readme: \"Offline sync\"\n"
+        "    wired: [SyncEngine]\n    tests: [syncDrainsQueue]\n")
+    src = tmp_path / "App" / "Sources"
+    src.mkdir(parents=True)
+    (src / "SyncEngine.swift").write_text("final class SyncEngine {}\n")
+    tests = tmp_path / "AppTests"
+    tests.mkdir()
+    (tests / "SyncEngineTests.swift").write_text(
+        "@Test func syncDrainsQueue() { _ = SyncEngine() }\n")
+    violations = check_readme_claims(tmp_path)
+    msgs = " ".join(v.message for v in violations)
+    assert "測試不存在" not in msgs          # the test name is found in AppTests/
+    assert "沒接上" in msgs                  # and a test-only reference does not count as wiring
