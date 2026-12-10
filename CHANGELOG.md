@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.2](https://github.com/jrjohn/arcana-arch-qube/compare/v0.7.1...v0.7.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* **readme-claims:** Xcode 測試資料夾 &lt;Target&gt;Tests/ 也算測試檔 ([#39](https://github.com/jrjohn/arcana-arch-qube/issues/39)) ([66b990a](https://github.com/jrjohn/arcana-arch-qube/commit/66b990a64f9ee089a446506ca295009e96fdfdeb))
+
 ## [0.7.1](https://github.com/jrjohn/arcana-arch-qube/compare/v0.7.0...v0.7.1) (2026-12-10)
 
 
