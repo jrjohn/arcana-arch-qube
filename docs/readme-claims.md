@@ -59,6 +59,13 @@ README 中標題含 `Feature`、`功能`、`特色`、`Capabilit`、`Highlights`
 - 引用：符號以完整單字出現在**定義檔以外**的非測試原始檔中。測試檔判定與其他規則相同
   （`tests/`、`test/`、`__tests__/`、`*.spec.*`、`*.test.*`、`*_test.*`、`mock`、`fixture`、
   `tests.rs`），Rust 的 `#[cfg(test)]` 區塊視為測試程式碼。
+- Rust 路徑：`crate::模組::Item` 只認 crate（`arcana_sync` → `Cargo.toml` 的 `name = "arcana-sync"`
+  所在資料夾），模組段落不強制（`pub use` 重新匯出很常見）；`Type::method` 必須在 `impl … Type`
+  或 `trait Type` 區塊內有 `fn method`。
+- 檔案路徑（`scripts/ci-check.sh`）：檔案存在，且有其他非測試、非文件的檔案（含 `Jenkinsfile`、
+  `.github/`）提到它的檔名。
+- 測試寫 `檔案::測試名`：檔案可從 repo 根或 workspace 資料夾起算（`arcana-app/src/x.rs` 對到
+  `crates/arcana-app/src/x.rs`，須唯一），該檔的測試程式碼內要有 `fn 測試名`。
 - 限制：這是文字比對，不是呼叫圖。`from` 只檢查入口檔**直接**提到符號，不追遞移可達性。
   同名符號可能讓引用誤判為已接上——宣稱時請用夠具體的符號名（型別名、註冊函式名）。
 

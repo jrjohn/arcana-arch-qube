@@ -29,7 +29,7 @@ _HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 _BULLET = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(.*)$")
 _TABLE_SEP = re.compile(r"^\s*\|?\s*:?-{2,}")
 _DEF_KW = (r"fn|struct|class|trait|interface|func|def|enum|type|object|fun|impl|const|let|var|val|"
-           r"mod|protocol|record|typealias|actor")
+           r"mod|protocol|record|typealias|actor|static")
 
 
 def _norm(text: str) -> str:
@@ -91,6 +91,7 @@ class SourceIndex:
     files: dict[str, str] = field(default_factory=dict)  # rel -> non-test text (test parts blanked)
     tests: dict[str, str] = field(default_factory=dict)  # rel -> test file text
     rust_inline_tests: dict[str, str] = field(default_factory=dict)  # rel -> #[cfg(test)] text
+    _crates: dict[str, str] | None = None
 
     @classmethod
     def build(cls, root: Path) -> "SourceIndex":
@@ -134,16 +135,104 @@ def _word(sym: str) -> re.Pattern:
     return re.compile(rf"(?<![\w$]){re.escape(sym)}(?![\w$])")
 
 
+def _rust_crate_dirs(idx: SourceIndex) -> dict[str, str]:
+    """Rust crate name (`arcana_sync`) -> its directory (`crates/arcana-sync`). Cargo names use
+    `-`, paths in code use `_`; the [package] name wins over the folder name."""
+    if idx._crates is not None:
+        return idx._crates
+    crates: dict[str, str] = {}
+    for dirpath, dirnames, filenames in os.walk(idx.root):
+        dirnames[:] = [d for d in dirnames if d not in _SKIP_DIRS and not d.startswith(".")]
+        if "Cargo.toml" not in filenames:
+            continue
+        d = Path(dirpath)
+        rel = d.relative_to(idx.root).as_posix()
+        try:
+            m = re.search(r'(?ms)^\[package\][^\[]*?^\s*name\s*=\s*"([^"]+)"',
+                          (d / "Cargo.toml").read_text(encoding="utf-8", errors="ignore"))
+        except OSError:
+            m = None
+        name = m.group(1) if m else d.name
+        crates[name.replace("-", "_")] = "" if rel == "." else rel
+    idx._crates = crates
+    return crates
+
+
+def _resolve_rust_path(idx: SourceIndex, sym: str) -> tuple[str, str | None, set[str]]:
+    """`crate::mod::Type::method` -> (name, owner type or None, candidate files).
+    Only the crate is enforced: `pub use` re-exports make the module segments unreliable."""
+    segs = [s for s in sym.split("::") if s]
+    name = segs[-1]
+    owner = segs[-2] if len(segs) >= 2 and segs[-2][:1].isupper() else None
+    files = set(idx.files)
+    crates = _rust_crate_dirs(idx)
+    if segs[0] in crates:
+        d = crates[segs[0]]
+        files = {f for f in files if f.endswith(".rs") and (not d or f.startswith(d + "/"))}
+    return name, owner, files
+
+
+def _defines_in_impl(text: str, owner: str, name: str) -> bool:
+    """`fn name` inside an `impl<..> [Trait for] Owner<..> { ... }` or `trait Owner { ... }` block."""
+    o = re.escape(owner)
+    head = re.compile(rf"(?m)^\s*(?:pub(?:\([^)]*\))?\s+)?(?:unsafe\s+)?"
+                      rf"(?:impl\b[^{{;]*?\b{o}\b|trait\s+{o}\b)[^{{;]*\{{")
+    fn = re.compile(rf"\bfn\s+{re.escape(name)}\b")
+    for m in head.finditer(text):
+        depth, i = 1, m.end()
+        while i < len(text) and depth:
+            depth += {"{": 1, "}": -1}.get(text[i], 0)
+            i += 1
+        if fn.search(text, m.end(), i):
+            return True
+    return False
+
+
+def _check_wired_path(idx: SourceIndex, path: str) -> str | None:
+    """A wired file (script, workflow): it must exist and something outside it must name it."""
+    f = idx.root / path
+    if not f.is_file() or _is_test_path(path):
+        return f"找不到 `{path}` (wired file missing)"
+    base = re.compile(rf"(?<![\w.-]){re.escape(Path(path).name)}(?![\w.-])")
+    for dirpath, dirnames, filenames in os.walk(idx.root):
+        dirnames[:] = [d for d in dirnames if d not in _SKIP_DIRS
+                       and (not d.startswith(".") or d in (".github", ".gitlab"))]
+        for n in filenames:
+            p = Path(dirpath) / n
+            rel = p.relative_to(idx.root).as_posix()
+            if rel == path or rel.startswith("docs/") or n.lower().endswith(".md") \
+                    or _is_test_path(rel):
+                continue
+            try:
+                if p.stat().st_size < 2_000_000 and base.search(
+                        p.read_text(encoding="utf-8", errors="ignore")):
+                    return None
+            except OSError:
+                continue
+    return f"`{path}` 存在，但沒有任何非測試檔引用它 (nothing outside it references it)"
+
+
 def check_wired(idx: SourceIndex, sym: str, entry: str | None) -> str | None:
     """None when wired, else the reason it is not."""
+    if "::" not in sym and _is_path_like(sym):
+        return _check_wired_path(idx, sym)
+    label = sym
+    owner = None
+    candidates = set(idx.files)
+    if "::" in sym:  # Rust path: crate::module::Item or Type::method
+        sym, owner, candidates = _resolve_rust_path(idx, sym)
     pat = _word(sym)
-    defining = {f for f, t in idx.files.items() if _defines(t, sym)}
+    defining = {f for f in candidates
+                if (_defines_in_impl(idx.files[f], owner, sym) if owner
+                    else _defines(idx.files[f], sym))}
     if not defining:
-        return f"找不到 `{sym}` 的定義 (no definition in non-test code)"
+        return f"找不到 `{label}` 的定義 (no definition in non-test code)"
     users = {f for f, t in idx.files.items() if f not in defining and pat.search(t)}
     if not users:
         only_tests = any(pat.search(t) for _, t in idx.all_test_text())
-        where = "只有測試在用" if only_tests else "沒有任何呼叫者"
+        same_file = any(len(pat.findall(idx.files[f])) > 1 for f in defining)
+        where = ("只在定義檔內部使用" if same_file else
+                 "只有測試在用" if only_tests else "沒有任何呼叫者")
         return (f"`{sym}` 定義在 {sorted(defining)[0]}，但{where} "
                 f"(not referenced from non-test code outside its defining file)")
     if entry:
@@ -159,7 +248,32 @@ def _is_path_like(t: str) -> bool:
     return "/" in t or bool(re.search(r"\.\w{1,5}$", t))
 
 
+def _split_file_test(t: str) -> tuple[str, str] | None:
+    """`crates/x/tests/a.rs::name` -> (file, name); None for other forms."""
+    if "::" not in t:
+        return None
+    file, _, name = t.rpartition("::")
+    return (file, name) if _is_path_like(file) and re.fullmatch(r"\w+", name) else None
+
+
+def _find_file(idx: SourceIndex, root: Path, file: str) -> str | None:
+    """Repo-relative path; also accepts a path relative to a workspace folder
+    (`arcana-app/src/x.rs` for `crates/arcana-app/src/x.rs`) when exactly one file matches."""
+    if (root / file).is_file():
+        return file
+    hits = [f for f in (*idx.files, *idx.tests) if f.endswith("/" + file)]
+    return hits[0] if len(hits) == 1 else None
+
+
 def check_test_exists(idx: SourceIndex, root: Path, t: str) -> bool:
+    ft = _split_file_test(t)
+    if ft:  # the test function must exist in that file's test code
+        rel = _find_file(idx, root, ft[0])
+        if rel is None:
+            return False
+        text = idx.tests.get(rel) or idx.rust_inline_tests.get(rel) or ""
+        return bool(re.search(rf"\b(?:fn|def|func|fun|function)\s+{re.escape(ft[1])}\b|"
+                              rf"\b(?:it|test)\(\s*['\"`]{re.escape(ft[1])}['\"`]", text))
     if _is_path_like(t):
         return (root / t).exists()
     pat = _word(t)
@@ -187,7 +301,10 @@ def load_junit(paths: list[Path]) -> list[JUnitCase]:
 
 def _junit_status(cases: list[JUnitCase], t: str) -> str | None:
     """None when the test ran and passed in this CI run, else the reason."""
-    if _is_path_like(t):
+    ft = _split_file_test(t)
+    if ft:
+        hits = [c for c in cases if c.name == ft[1] or c.name.endswith("::" + ft[1])]
+    elif _is_path_like(t):
         stem = Path(t).stem
         hits = [c for c in cases if stem and (stem in c.file or stem in c.classname)]
     else:

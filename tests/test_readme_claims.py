@@ -214,3 +214,80 @@ def test_xcode_test_target_folder_counts_as_tests(tmp_path):
     msgs = " ".join(v.message for v in violations)
     assert "測試不存在" not in msgs          # the test name is found in AppTests/
     assert "沒接上" in msgs                  # and a test-only reference does not count as wiring
+
+
+# --- Rust paths (2026-12-13: arcana-desktop-rust listed `arcana_sync::CrdtReplica`,
+# `ArcanaServices::with_sync`, `crate-dir/file.rs::test`; all existed, all were judged missing) ---
+
+def _ws(tmp_path: Path, wired: list[str], tests: list[str]) -> list[str]:
+    def w(rel: str, text: str) -> None:
+        p = tmp_path / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+    w("README.md", "# x\n\n## Features\n\n- CRDT sync\n")
+    w("docs/readme-claims.yaml", "version: 1\nclaims:\n  - id: s\n    readme: CRDT sync\n"
+      f"    wired: {wired}\n    tests: {tests}\n")
+    w("Cargo.toml", "[workspace]\nmembers = ['crates/*']\n")
+    w("crates/arcana-sync/Cargo.toml", '[package]\nname = "arcana-sync"\n')
+    w("crates/arcana-sync/src/lib.rs", "mod replica;\npub use replica::CrdtReplica;\n")
+    w("crates/arcana-sync/src/replica.rs",
+      "pub struct CrdtReplica {\n    n: u8,\n}\n\n#[cfg(test)]\nmod tests {\n"
+      "    pub struct OnlyInTest;\n    #[test]\n    fn merges() {}\n}\n")
+    w("crates/arcana-infra/Cargo.toml", '[package]\nname = "arcana-infra"\n')
+    w("crates/arcana-infra/src/sync/customer.rs",
+      "pub struct CustomerProjection<R> {\n    r: R,\n}\n")
+    w("crates/arcana-infra/src/wiring.rs",
+      "pub struct ArcanaServices;\nimpl ArcanaServices {\n    pub fn with_sync(\n"
+      "        self,\n    ) -> Self { self }\n}\npub fn loose_fn() {}\n")
+    w("crates/arcana-infra/tests/sync_tests.rs", "#[test]\nfn converge() {}\n")
+    w("crates/arcana-app/Cargo.toml", '[package]\nname = "arcana-app"\n')
+    w("crates/arcana-app/src/main.rs",
+      "use arcana_sync::CrdtReplica;\nfn main() { let _p: CustomerProjection<u8>; "
+      "ArcanaServices.with_sync(); loose_fn(); }\n")
+    w("scripts/ci-check.sh", "echo hi\n")
+    w("Jenkinsfile", "sh 'scripts/ci-check.sh'\n")
+    w("scripts/orphan.sh", "echo nobody calls me\n")
+    return [x.message for x in check_readme_claims(tmp_path) or []]
+
+
+@pytest.mark.parametrize("sym", [
+    "arcana_sync::CrdtReplica",                       # crate_name -> crates/crate-name, re-export
+    "arcana_infra::sync::CustomerProjection",         # generic struct in sync/customer.rs
+    "arcana_infra::wiring::ArcanaServices::with_sync",  # method inside impl block
+    "scripts/ci-check.sh",                            # wired file referenced by CI
+])
+def test_rust_path_shapes_are_found(tmp_path, sym):
+    assert _ws(tmp_path, [sym], ["crates/arcana-infra/tests/sync_tests.rs::converge"]) == []
+
+
+def test_test_ref_relative_to_workspace_folder(tmp_path):
+    assert _ws(tmp_path, ["arcana_sync::CrdtReplica"],
+               ["arcana-infra/tests/sync_tests.rs::converge",
+                "arcana-sync/src/replica.rs::merges"]) == []
+
+
+@pytest.mark.parametrize("sym", [
+    "arcana_sync::NoSuchThing",                   # does not exist
+    "arcana_sync::OnlyInTest",                    # only inside #[cfg(test)]
+    "arcana_infra::wiring::ArcanaServices::loose_fn",  # exists, but not in that impl
+    "arcana_app::CustomerProjection",             # exists, but in another crate
+    "scripts/missing.sh",
+])
+def test_rust_path_control_group_stays_red(tmp_path, sym):
+    msgs = _ws(tmp_path, [sym], ["crates/arcana-infra/tests/sync_tests.rs::converge"])
+    assert any("沒接上" in m for m in msgs), msgs
+
+
+def test_wired_file_nobody_references_is_red(tmp_path):
+    msgs = _ws(tmp_path, ["scripts/orphan.sh"], ["crates/arcana-infra/tests/sync_tests.rs::converge"])
+    assert any("沒有任何非測試檔引用" in m for m in msgs), msgs
+
+
+@pytest.mark.parametrize("t", [
+    "crates/arcana-infra/tests/sync_tests.rs::no_such_test",
+    "arcana-infra/tests/missing.rs::converge",
+    "crates/arcana-sync/src/replica.rs::CrdtReplica",   # production code, not a test
+])
+def test_file_test_ref_control_group_stays_red(tmp_path, t):
+    msgs = _ws(tmp_path, ["arcana_sync::CrdtReplica"], [t])
+    assert any("測試不存在" in m for m in msgs), msgs
