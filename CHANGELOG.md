@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.3](https://github.com/jrjohn/arcana-arch-qube/compare/v0.7.2...v0.7.3) (2026-12-15)
+
+
+### Bug Fixes
+
+* **readme-claims:** Rust 路徑、impl 方法、檔案與「檔案::測試」寫法不再全判找不到 ([#43](https://github.com/jrjohn/arcana-arch-qube/issues/43)) ([e05eb1d](https://github.com/jrjohn/arcana-arch-qube/commit/e05eb1d8faa893ccead8148544b5865bb6e1d87e))
+
 ## [0.7.2](https://github.com/jrjohn/arcana-arch-qube/compare/v0.7.1...v0.7.2) (2026-12-10)
 
 
