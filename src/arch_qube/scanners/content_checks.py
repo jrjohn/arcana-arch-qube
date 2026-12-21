@@ -447,7 +447,29 @@ _NAV_FILE = re.compile(r"nav[-_]?graph|navigation|router|routes|routing|approute
                        r"route\.(ts|kt|swift|ets|cs|tsx)$|(^|/)nav\.rs$", re.I)
 
 
-def check_navgraph_exists(ctx, check) -> list[Violation]:
+def has_ui(ctx) -> bool:
+    """True when some non-test source file declares a View / Activity type (profile.ui_markers).
+    A profile without markers cannot tell, so it answers True: the project is judged as an app."""
+    markers = [re.compile(m, re.M) for m in ctx.profile.ui_markers]
+    if not markers:
+        return True
+    for rel in ctx.files:
+        if _is_test_path(rel) or any(p in _SKIP_DIRS for p in Path(rel).parts):
+            continue
+        try:
+            text = (ctx.source_root / rel).read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if any(m.search(text) for m in markers):
+            return True
+    return False
+
+
+def check_navgraph_exists(ctx, check) -> list[Violation] | None:
+    # A headless core library (no View / Activity anywhere) has no screens to navigate between:
+    # not applicable, rather than a violation. One UI type anywhere makes it an app again.
+    if not has_ui(ctx):
+        return None
     root = ctx.project_root
     for path in root.rglob("*"):
         rel_parts = path.relative_to(root).parts
