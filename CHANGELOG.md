@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.6](https://github.com/jrjohn/arcana-arch-qube/compare/v0.7.5...v0.7.6) (2026-12-21)
+
+
+### Bug Fixes
+
+* **readme-claims:** 缺 docs/readme-claims.yaml 真的判失敗(critical) ([#51](https://github.com/jrjohn/arcana-arch-qube/issues/51)) ([07076af](https://github.com/jrjohn/arcana-arch-qube/commit/07076af9b6cdaba6660ad435673d402e8beeed56))
+
 ## [0.7.5](https://github.com/jrjohn/arcana-arch-qube/compare/v0.7.4...v0.7.5) (2026-12-21)
 
 
