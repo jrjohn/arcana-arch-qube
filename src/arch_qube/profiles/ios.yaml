@@ -37,3 +37,8 @@ naming:
   viewmodel: "{Name}ViewModel.swift"
   service_impl: "{Name}ServiceImpl.swift"
   repository: "{Name}Repository.swift"
+
+# A type conforming to / inheriting a view or app type makes the package an app. None anywhere =
+# a headless core library: navigation rules do not apply (see FrameworkProfile.ui_markers).
+ui_markers:
+  - "\\b(struct|class|enum|actor)\\s+\\w+[^{\\n]*:\\s*[^{\\n]*\\b(View|UIView|UIViewController|NSView|NSViewController|UIViewRepresentable|UIViewControllerRepresentable|NSViewRepresentable|App|UIApplicationDelegate|UIWindowSceneDelegate)\\b"

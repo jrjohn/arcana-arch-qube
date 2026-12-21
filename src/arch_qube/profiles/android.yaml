@@ -46,3 +46,10 @@ naming:
 modules:
   roots: ["features/", "feature/", "screens/"]
   public: ["*Api.kt", "api/", "*Navigation.kt"]
+
+# An Activity / Fragment / View subclass or a @Composable makes the module an app. None anywhere =
+# a headless core library: navigation rules do not apply (see FrameworkProfile.ui_markers).
+ui_markers:
+  - "\\bclass\\s+\\w+[^{\\n]*:\\s*[^{\\n]*\\b(\\w*Activity|\\w*Fragment|View|ViewGroup|\\w*Layout)\\s*\\("
+  - "\\bextends\\s+(\\w*Activity|\\w*Fragment|View|ViewGroup|\\w*Layout)\\b"
+  - "@Composable\\b"

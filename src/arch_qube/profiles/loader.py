@@ -127,6 +127,11 @@ class FrameworkProfile:
     # layers match nothing, so a project can bring unlayered code UNDER the rules but can never
     # move a file out of the layer its path already puts it in.
     fallback_layers: list[LayerDef] = field(default_factory=list)
+    # Regexes that mark a source file as UI (a View / Activity type). Empty = the profile does not
+    # detect UI and every project is treated as an app (unchanged behaviour). When set and no
+    # non-test source file matches, the project is a headless core library: navigation rules do
+    # not apply to it (2026-12-21: two parsing-core packages scored 92.3 for "no NavGraph").
+    ui_markers: list[str] = field(default_factory=list)
 
     def source_files(self, root: Path, ext: str, pattern: str | None = None):
         """root.rglob for one extension, minus exclude_dirs."""
@@ -231,6 +236,7 @@ def load_profile(profiles_dir: Path, framework: str) -> FrameworkProfile:
         import_resolver=data.get("import_resolver"),
         exclude_dirs=data.get("exclude_dirs", []),
         boundary_measure=data.get("boundary_measure", "lines"),
+        ui_markers=data.get("ui_markers", []),
     )
 
 

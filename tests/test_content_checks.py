@@ -161,6 +161,67 @@ def test_route_table_and_firmware_scope(tmp_path):
     assert "esp32" not in rule.applies_to and "stm32" not in rule.applies_to
 
 
+def _navgraph(root: Path, framework: str, src: str):
+    rules = [r for r in load_rules(RULES) if r.id == "navgraph-typesafe"]
+    [res] = run_ast_scan(root / src, load_profile(PROFILES, framework), rules, project_root=root)
+    return res
+
+
+def test_ios_app_without_nav_graph_still_fails(tmp_path):
+    _write(tmp_path, {"Sources/App/Presentation/HomeView.swift":
+                      "import SwiftUI\nstruct HomeView: View {\n  var body: some View { Text(\"x\") }\n}\n"})
+    res = _navgraph(tmp_path, "ios", "Sources")
+    assert res.evaluated and not res.not_applicable and len(res.violations) == 1
+
+
+def test_android_app_without_nav_graph_still_fails(tmp_path):
+    _write(tmp_path, {"src/main/java/a/presentation/MainActivity.kt":
+                      "package a\nclass MainActivity : ComponentActivity() {}\n"})
+    res = _navgraph(tmp_path, "android", "src/main/java")
+    assert res.evaluated and not res.not_applicable and len(res.violations) == 1
+
+
+def test_headless_core_library_is_not_applicable(tmp_path):
+    # Parsing cores: no View / Activity anywhere -> navigation does not apply, no deduction.
+    ios = tmp_path / "ios"
+    _write(ios, {"Sources/StreamMD/Core/Parser.swift":
+                 "public struct Block: Identifiable, Equatable { public let id: Int }\n"
+                 "public final class Parser { func feed(_ s: String) {} }\n",
+                 "Tests/StreamMDTests/PreviewTests.swift":   # test code never counts as UI
+                 "import SwiftUI\nstruct P: View { var body: some View { EmptyView() } }\n"})
+    res = _navgraph(ios, "ios", "Sources")
+    assert res.not_applicable and not res.evaluated and res.violations == []
+    android = tmp_path / "android"
+    _write(android, {"src/main/kotlin/a/core/Parser.kt":
+                     "package a.core\nclass Parser : Closeable { override fun close() {} }\n"
+                     "data class Block(val raw: String)\n"})
+    res = _navgraph(android, "android", "src/main/kotlin")
+    assert res.not_applicable and not res.evaluated and res.violations == []
+
+
+def test_mixed_core_plus_one_screen_is_an_app(tmp_path):
+    # A core library with a single screen added is an app again: missing NavGraph is deducted,
+    # and a nav graph file makes it pass.
+    _write(tmp_path, {"src/main/kotlin/a/core/Parser.kt": "package a.core\nclass Parser\n",
+                      "src/main/kotlin/a/presentation/Screen.kt":
+                      "package a.presentation\n@Composable\nfun Screen() {}\n"})
+    res = _navgraph(tmp_path, "android", "src/main/kotlin")
+    assert res.evaluated and not res.not_applicable and len(res.violations) == 1
+    _write(tmp_path, {"src/main/kotlin/a/presentation/NavGraph.kt": "package a.presentation\n"})
+    assert _navgraph(tmp_path, "android", "src/main/kotlin").violations == []
+    ios = tmp_path / "ios"
+    _write(ios, {"Sources/K/Core/Parser.swift": "public struct Parser {}\n",
+                 "Sources/K/Presentation/Root.swift": "import UIKit\nfinal class Root: UIViewController {}\n"})
+    res = _navgraph(ios, "ios", "Sources")
+    assert res.evaluated and len(res.violations) == 1
+
+
+def test_profile_without_ui_markers_keeps_judging_as_app(tmp_path):
+    # angular declares no ui_markers: an empty project is still an app and still deducted
+    _write(tmp_path, {"src/app/core/util.ts": "export const x = 1;\n"})
+    assert len(_navgraph(tmp_path, "angular", "src/app").violations) == 1
+
+
 # ---- 17 service-no-db ----
 
 def test_sql_in_service_is_caught(tmp_path):
