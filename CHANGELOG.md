@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.5](https://github.com/jrjohn/arcana-arch-qube/compare/v0.7.4...v0.7.5) (2026-12-21)
+
+
+### Bug Fixes
+
+* **import-graph:** 規則 03 跳過測試來源集(src/test、androidTest、*Tests) ([#49](https://github.com/jrjohn/arcana-arch-qube/issues/49)) ([3942972](https://github.com/jrjohn/arcana-arch-qube/commit/3942972fffaa6cfd0b7a98fbc63490fc714cfc76))
+
 ## [0.7.4](https://github.com/jrjohn/arcana-arch-qube/compare/v0.7.3...v0.7.4) (2026-12-21)
 
 
