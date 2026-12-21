@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.7](https://github.com/jrjohn/arcana-arch-qube/compare/v0.7.6...v0.7.7) (2026-12-21)
+
+
+### Bug Fixes
+
+* **readme-claims:** Android 測試 source set（androidTest/testDebug/testFixtures）算測試 ([#53](https://github.com/jrjohn/arcana-arch-qube/issues/53)) ([b2d8b11](https://github.com/jrjohn/arcana-arch-qube/commit/b2d8b1155aa387b59799ee41879dbabc6900cb71))
+
 ## [0.7.6](https://github.com/jrjohn/arcana-arch-qube/compare/v0.7.5...v0.7.6) (2026-12-21)
 
 
