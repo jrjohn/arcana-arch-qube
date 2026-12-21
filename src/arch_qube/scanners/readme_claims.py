@@ -325,11 +325,22 @@ def _readme_path(root: Path) -> Path | None:
 
 def check_readme_claims(project_root: Path, junit: list[Path] | None = None
                         ) -> list[Violation] | None:
-    """Violations, or None when the project has no claims file (rule NOT EVALUATED)."""
+    """Violations. A missing claims file is itself a violation (critical, blocks the build).
+
+    Until 0.7.6 a missing file returned None (rule NOT EVALUATED, excluded from the score), so a
+    repo that never wrote one scored PASS 100 while the banner said "From v0.7.0 a missing claims
+    file fails the build" — the v0.7.0 switch was documented but never implemented."""
     claims_path = project_root / CLAIMS_FILE
-    if not claims_path.is_file():
-        return None
     out: list[Violation] = []
+    if not claims_path.is_file():
+        out.append(Violation(
+            file=CLAIMS_FILE, line=0,
+            message=(f"{NOT_CHECKED_BANNER}: 缺少 {CLAIMS_FILE},沒有任何東西驗證 README 的功能"
+                     "有實作、有接上、有測試"),
+            suggestion=("依 README 實際宣稱的功能寫 docs/readme-claims.yaml(格式見 arch-qube "
+                        "docs/readme-claims.md);README 沒有功能清單時寫 `version: 1` + `claims: []`"),
+            check_type=CheckType.AST))
+        return out
 
     def v(file: str, line: int, msg: str, fix: str = "") -> None:
         out.append(Violation(file=file, line=line, message=msg, suggestion=fix,

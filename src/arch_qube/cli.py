@@ -246,13 +246,14 @@ def scan(
 
 
 def readme_claims_banner(report) -> str | None:
-    """Loud notice when the README promise gate could not run (no docs/readme-claims.yaml)."""
+    """Loud notice when there is no docs/readme-claims.yaml (the rule then fails, critical)."""
     from arch_qube.scanners.readme_claims import CLAIMS_FILE, NOT_CHECKED_BANNER
-    for r in report.rule_results:
-        if r.rule_id == "readme-claims" and not r.evaluated:
-            return (f"!!! {NOT_CHECKED_BANNER}: no {CLAIMS_FILE}. Nothing verifies that the "
-                    "README's features are implemented, wired and tested. "
-                    "From v0.7.0 a missing claims file fails the build (docs/readme-claims.md).")
+    if any(r.rule_id == "readme-claims" and any(v.file == CLAIMS_FILE and NOT_CHECKED_BANNER
+                                                in v.message for v in r.violations)
+           for r in report.rule_results):
+        return (f"!!! {NOT_CHECKED_BANNER}: no {CLAIMS_FILE}. Nothing verifies that the "
+                "README's features are implemented, wired and tested. "
+                "A missing claims file fails the build (docs/readme-claims.md).")
     return None
 
 

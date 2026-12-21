@@ -71,11 +71,11 @@ README 中標題含 `Feature`、`功能`、`特色`、`Capabilit`、`Highlights`
 
 ## 沒有對照檔
 
-規則判 **NOT EVALUATED**，報告與 `--ci` 輸出都以 `README CLAIMS NOT CHECKED` 大字標示，但**不擋建置**，
-讓艦隊有時間補檔。
+規則判**違規**（critical，擋建置），報告與 `--ci` 輸出都以 `README CLAIMS NOT CHECKED` 大字標示。
 
-**時程：v0.7.0 起，沒有對照檔改判違規（critical，擋建置）。** 在那之前每個 arcana repo 必須補上
-`docs/readme-claims.yaml`。艦隊盤點清單見 `~/claude-out/readme-claims-audit.md`。
+v0.7.0 文件就寫了「沒有對照檔改判違規」，但程式一直到 v0.7.5 都還是判 NOT EVALUATED（不計分）——
+缺檔的專案照樣 PASS 100，是假綠燈。v0.7.6 起真正實作。README 沒有功能清單的專案寫
+`version: 1` + `claims: []` 即可（空清單會被 (a) 檢查：README 功能段落有項目就會報沒有對照）。
 
 ## `--junit`
 
