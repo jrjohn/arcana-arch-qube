@@ -304,3 +304,84 @@ def test_wired_file_nobody_references_is_red(tmp_path):
 def test_file_test_ref_control_group_stays_red(tmp_path, t):
     msgs = _ws(tmp_path, ["arcana_sync::CrdtReplica"], [t])
     assert any("測試不存在" in m for m in msgs), msgs
+
+
+# 2026-12-21：Android 儀器測試（src/androidTest/）不在 /test/ 底下，被當成正式程式：
+# readme-claims 的 tests: 引用不到它，它裡面的呼叫還被算成「已接上」的呼叫者。
+ANDROID_CLAIMS = """version: 1
+claims:
+  - id: circuit-breaker
+    readme: "Circuit breaker"
+    wired: [CircuitBreaker]
+    tests: [app/src/androidTest/java/demo/BreakerDeviceTest.kt::opensOnDevice, playsOnDevice]
+  - id: retry
+    readme: "Retry with backoff"
+    wired: [retry_with_backoff]
+    tests: [retry_gives_up]
+  - id: rate-limit
+    readme: "Rate limiting"
+    wired: [RateLimiter]
+    tests: [limiter_blocks]
+"""
+
+
+def _android_test(root: Path, rel: str, body: str) -> None:
+    p = root / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(body)
+
+
+def test_android_instrumented_test_names_are_citable(tmp_path):
+    root = _repo(tmp_path, claims=ANDROID_CLAIMS)
+    _android_test(root, "app/src/androidTest/java/demo/BreakerDeviceTest.kt",
+                  "class BreakerDeviceTest {\n  @Test fun opensOnDevice() {}\n  @Test fun playsOnDevice() {}\n}\n")
+    assert _msgs(root) == []
+
+
+def test_android_variant_test_source_sets_are_tests(tmp_path):
+    root = _repo(tmp_path, claims=ANDROID_CLAIMS.replace("androidTest/java", "androidTestDebug/java"))
+    _android_test(root, "app/src/androidTestDebug/java/demo/BreakerDeviceTest.kt",
+                  "class BreakerDeviceTest { @Test fun opensOnDevice() {} }\n")
+    _android_test(root, "app/src/testRelease/java/demo/X.kt", "class X { @Test fun playsOnDevice() {} }\n")
+    assert _msgs(root) == []
+
+
+def test_android_test_reference_is_not_a_wiring_caller(tmp_path):
+    root = _repo(tmp_path, claims=ANDROID_CLAIMS, main_uses_breaker=False)
+    _android_test(root, "app/src/androidTest/java/demo/BreakerDeviceTest.kt",
+                  "class BreakerDeviceTest {\n  @Test fun opensOnDevice() { CircuitBreaker() }\n"
+                  "  @Test fun playsOnDevice() {}\n}\n")
+    msgs = _msgs(root)
+    assert any("CircuitBreaker" in m and "只有測試在用" in m for m in msgs), msgs
+
+
+def test_android_missing_device_test_name_still_fails(tmp_path):
+    root = _repo(tmp_path, claims=ANDROID_CLAIMS)
+    _android_test(root, "app/src/androidTest/java/demo/BreakerDeviceTest.kt",
+                  "class BreakerDeviceTest { @Test fun somethingElse() {} }\n")
+    msgs = _msgs(root)
+    assert len(msgs) == 2 and all("opensOnDevice" in m or "playsOnDevice" in m for m in msgs), msgs
+
+
+def test_ios_ui_tests_target_names_are_citable(tmp_path):
+    claims = ANDROID_CLAIMS.replace(
+        "[app/src/androidTest/java/demo/BreakerDeviceTest.kt::opensOnDevice, playsOnDevice]",
+        "[ios/AppUITests/BreakerUITests.swift::testOpensInApp, testPlaysInApp]")
+    root = _repo(tmp_path, claims=claims)
+    _android_test(root, "ios/AppUITests/BreakerUITests.swift",
+                  "final class BreakerUITests: XCTestCase {\n  func testOpensInApp() {}\n  func testPlaysInApp() {}\n}\n")
+    assert _msgs(root) == []
+
+
+@pytest.mark.parametrize("rel,expected", [
+    ("app/src/androidTest/java/a/B.kt", True),
+    ("app/src/androidTestDebug/java/a/B.kt", True),
+    ("app/src/testFixtures/kotlin/a/B.kt", True),
+    ("app/src/testRelease/java/a/B.kt", True),
+    ("app/src/main/java/a/B.kt", False),
+    ("app/src/testing/java/a/B.kt", False),
+    ("app/src/main/java/androidTest/B.kt", False),
+])
+def test_is_test_path_gradle_source_sets(rel, expected):
+    from arch_qube.scanners.content_checks import _is_test_path
+    assert _is_test_path(rel) is expected
