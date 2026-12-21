@@ -14,7 +14,7 @@ def test_angular_good_has_no_violations():
     profile = load_profile(PROFILES_DIR, "angular")
     rules = load_rules(RULES_DIR)
     source = FIXTURES / "angular_good" / "src" / "app"
-    results = run_ast_scan(source, profile, rules)
+    results = run_ast_scan(source, profile, rules, project_root=FIXTURES / "angular_good")
 
     total_violations = sum(len(r.violations) for r in results)
     assert total_violations == 0, f"Expected 0 violations, got {total_violations}"

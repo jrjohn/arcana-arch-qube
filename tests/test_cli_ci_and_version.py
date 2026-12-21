@@ -81,8 +81,19 @@ def test_ci_fail_prints_why(tmp_path):
 
 def test_ci_pass_stays_quiet(tmp_path):
     proj = _harmony_project(tmp_path / "p", bad=False)
+    _write(proj, "README.md", "# demo\n\nNo feature list.\n")
+    _write(proj, "docs/readme-claims.yaml", "version: 1\nclaims: []\n")
     out = CliRunner().invoke(main, ["scan", str(proj), "-f", "harmonyos", "--no-ai", "--ci",
                                     "--threshold", "0", "-o", str(tmp_path / "out")])
     assert out.exit_code == 0, out.output
-    assert out.stdout == ""  # README-claims banner goes to stderr
+    assert out.stdout == ""
+    assert "README CLAIMS NOT CHECKED" not in out.stderr
+
+
+def test_ci_missing_claims_file_fails_even_at_threshold_0(tmp_path):
+    proj = _harmony_project(tmp_path / "p", bad=False)
+    out = CliRunner().invoke(main, ["scan", str(proj), "-f", "harmonyos", "--no-ai", "--ci",
+                                    "--threshold", "0", "-o", str(tmp_path / "out")])
+    assert out.exit_code == 1, out.output
     assert "README CLAIMS NOT CHECKED" in out.stderr
+    assert "readme-claims" in out.stdout

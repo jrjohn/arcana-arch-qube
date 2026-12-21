@@ -151,8 +151,10 @@ def test_non_feature_requires_reason(tmp_path):
     assert any("reason" in m for m in _msgs(_repo(tmp_path / "b", readme=readme, claims=bad)))
 
 
-def test_no_claims_file_is_not_evaluated(tmp_path):
-    assert check_readme_claims(_repo(tmp_path, claims=None)) is None
+def test_no_claims_file_is_a_violation(tmp_path):
+    # Until 0.7.5 this returned None (NOT EVALUATED) and the project scored PASS 100 — a false green.
+    msgs = _msgs(_repo(tmp_path, claims=None))
+    assert len(msgs) == 1 and "README CLAIMS NOT CHECKED" in msgs[0]
 
 
 def _junit(path: Path, failed: str | None = None) -> Path:
@@ -179,7 +181,7 @@ def test_junit_failed_or_missing_test_is_violation(tmp_path):
     assert len(_msgs(root, junit=[tmp_path / "k.xml"])) == 4  # 4 test refs, none ran
 
 
-@pytest.mark.parametrize("case,expect_pass", [("good", True), ("unwired", False), ("none", None)])
+@pytest.mark.parametrize("case,expect_pass", [("good", True), ("unwired", False), ("none", False)])
 def test_full_scan_rule_is_critical_and_blocks(tmp_path, case, expect_pass):
     root = _repo(tmp_path, claims=None if case == "none" else CLAIMS,
                  main_uses_breaker=case != "unwired")
@@ -187,12 +189,23 @@ def test_full_scan_rule_is_critical_and_blocks(tmp_path, case, expect_pass):
     assert rules and rules[0].severity == Severity.CRITICAL
     profile = load_profile(PROFILES_DIR, "rust")
     [res] = run_ast_scan(root / "src", profile, rules, project_root=root)
-    if expect_pass is None:
-        assert res.evaluated is False
-        return
     assert res.evaluated is True and res.passed is expect_pass
     report = build_report([res], "rust", str(root), 2, 95.0)
     assert report.passed is expect_pass
+    if expect_pass:
+        assert report.total_score == 100
+    else:
+        assert report.total_score < 100 and report.critical_violations >= 1
+
+
+def test_cli_missing_claims_file_fails_with_banner(tmp_path):
+    from click.testing import CliRunner
+    from arch_qube.cli import main
+    root = _repo(tmp_path, claims=None)
+    r = CliRunner().invoke(main, ["scan", str(root), "--framework", "rust", "--no-ai", "--ci",
+                                  "--output", str(tmp_path / "out")])
+    assert r.exit_code == 1, r.output
+    assert "README CLAIMS NOT CHECKED" in r.output
 
 
 def test_xcode_test_target_folder_counts_as_tests(tmp_path):

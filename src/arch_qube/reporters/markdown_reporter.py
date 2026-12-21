@@ -80,8 +80,10 @@ def generate_markdown(report: ScanReport) -> str:
 
 def _claims_banner(report: ScanReport) -> list[str]:
     from arch_qube.scanners.readme_claims import CLAIMS_FILE, NOT_CHECKED_BANNER
-    if any(r.rule_id == "readme-claims" and not r.evaluated for r in report.rule_results):
+    if any(r.rule_id == "readme-claims" and any(v.file == CLAIMS_FILE and NOT_CHECKED_BANNER
+                                                in v.message for v in r.violations)
+           for r in report.rule_results):
         return [f"> **⚠️ {NOT_CHECKED_BANNER}** — no `{CLAIMS_FILE}`: nothing verifies that the "
                 f"README's features are implemented, wired and tested. "
-                f"From v0.7.0 this fails the build.", ""]
+                f"This fails the build (critical).", ""]
     return []
