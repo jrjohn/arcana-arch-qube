@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.4](https://github.com/jrjohn/arcana-arch-qube/compare/v0.7.3...v0.7.4) (2026-12-21)
+
+
+### Bug Fixes
+
+* **navgraph:** 沒有 View / Activity 的核心函式庫不套用導覽規則 ([#47](https://github.com/jrjohn/arcana-arch-qube/issues/47)) ([48176f9](https://github.com/jrjohn/arcana-arch-qube/commit/48176f90a8b9a248c3c0a5a10bc865d69071f549))
+
 ## [0.7.3](https://github.com/jrjohn/arcana-arch-qube/compare/v0.7.2...v0.7.3) (2026-12-15)
 
 
