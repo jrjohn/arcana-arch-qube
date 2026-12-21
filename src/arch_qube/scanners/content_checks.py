@@ -28,6 +28,9 @@ _SKIP_DIRS = {".git", "node_modules", "build", "dist", "target", ".gradle", ".bu
               "coverage", ".scannerwork", "arch-qube-reports", "DerivedData", "Pods", "vendor"}
 
 
+_GRADLE_TEST_SET = re.compile(r"(?:androidTest|test|testFixtures)(?:[A-Z]\w*)?")
+
+
 def _is_test_path(rel: str) -> bool:
     """Test code, which no content rule judges. The leading "/" makes a top-level tests/ count
     (crates/x/tests/ did, tests/ at the scan root did not); Rust test modules are files named
@@ -37,9 +40,14 @@ def _is_test_path(rel: str) -> bool:
     # Xcode / Swift Package test targets live in a folder named <Target>Tests or <Target>UITests
     # (arcana-iosTests/), never tests/ — the same "ends with Tests" rule the layer scan uses.
     xcode_test_dir = any(seg.endswith("Tests") for seg in rel.split("/")[:-1])
+    # Gradle / Android source sets: src/androidTest/, src/testDebug/, src/androidTestRelease/,
+    # src/testFixtures/ — instrumented device tests never sit under /test/, so they were read as
+    # production code (counted as callers, invisible to readme-claims `tests:`).
+    parts = rel.split("/")
+    gradle_test_set = any(a == "src" and _GRADLE_TEST_SET.fullmatch(b) for a, b in zip(parts, parts[1:-1]))
     return (any(p in lower for p in (".spec.", ".test.", "_test.", "_spec.", "mock", "stub.",
                                      "fixture", "/test/", "/tests/", "/__tests__/"))
-            or xcode_test_dir
+            or xcode_test_dir or gradle_test_set
             or name == "tests.rs" or name.endswith("_tests.rs"))
 
 
