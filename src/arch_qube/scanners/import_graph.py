@@ -36,6 +36,10 @@ def build_import_graph(
             rel = str(fpath.relative_to(source_root))
             if rust_ws and _is_rust_test(rel):
                 continue
+            # Gradle/Xcode test source sets (src/test/, src/androidTest/, FooTests/) hold
+            # JUnit-named files (FooTest.kt) that _is_test_file's markers miss.
+            if _in_test_dir(rel):
+                continue
             src_layer = profile.classify_specific(rel)
             if rust_ws and fpath.suffix == ".rs":
                 imports = _parse_rust_imports(fpath, source_root, crates)
@@ -573,6 +577,16 @@ def _parse_go_imports(lines: list[str]) -> list[tuple[int, str]]:
         elif s.startswith(("func ", "type ", "var ", "const ")):
             break  # imports are over
     return out
+
+
+_TEST_SOURCE_DIRS = {"test", "tests", "androidtest", "__tests__", "testfixtures"}
+
+
+def _in_test_dir(rel: str) -> bool:
+    """A file inside a test source set: a directory named test/tests/androidTest, or an Xcode
+    test target (<Target>Tests/, <Target>UITests/)."""
+    dirs = rel.replace("\\", "/").split("/")[:-1]
+    return any(d.lower() in _TEST_SOURCE_DIRS or d.endswith("Tests") for d in dirs)
 
 
 def _is_test_file(filename: str) -> bool:
