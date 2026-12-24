@@ -5,7 +5,7 @@ import json
 from arch_qube.dto.report_dto import ReportDto
 
 
-def render(report: ReportDto) -> str:
+def render_sonar(report: ReportDto) -> str:
     issues = []
     for r in report.rules:
         for v in r.violations:

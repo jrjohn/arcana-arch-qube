@@ -13,7 +13,7 @@ _GRADE_COLORS = {
 }
 
 
-def render(report: ReportDto) -> str:
+def render_badge(report: ReportDto) -> str:
     color = _GRADE_COLORS.get(report.grade, "lightgrey")
     message = f"{report.grade}%20{report.total_score}%2F100"
     return f"![Architecture Qube](https://img.shields.io/badge/arch--qube-{message}-{color}.svg)"

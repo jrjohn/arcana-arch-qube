@@ -3,16 +3,20 @@ from collections.abc import Callable
 from pathlib import Path
 
 from arch_qube.dto.report_dto import ReportDto
-from arch_qube.mappers.reports import badge_report, json_report, junit_report, markdown_report, sonar_report
+from arch_qube.mappers.reports.badge_report import render_badge
+from arch_qube.mappers.reports.json_report import render_json
+from arch_qube.mappers.reports.junit_report import render_junit
+from arch_qube.mappers.reports.markdown_report import render_markdown
+from arch_qube.mappers.reports.sonar_report import render_sonar
 from arch_qube.repositories.report_repository import ReportRepository
 from arch_qube.services.report_service import ReportService
 
 _FORMATS: dict[str, tuple[str, Callable[[ReportDto], str]]] = {
-    "json": ("arch-qube.json", json_report.render),
-    "markdown": ("arch-qube.md", markdown_report.render),
-    "sonar": ("arch-qube-sonar.json", sonar_report.render),
-    "junit": ("arch-qube-junit.xml", junit_report.render),
-    "badge": ("arch-qube-badge.md", badge_report.render),
+    "json": ("arch-qube.json", render_json),
+    "markdown": ("arch-qube.md", render_markdown),
+    "sonar": ("arch-qube-sonar.json", render_sonar),
+    "junit": ("arch-qube-junit.xml", render_junit),
+    "badge": ("arch-qube-badge.md", render_badge),
 }
 
 

@@ -5,7 +5,7 @@ from arch_qube.domain.claims import CLAIMS_FILE, NOT_CHECKED_BANNER
 from arch_qube.dto.report_dto import ReportDto, RuleResultDto
 
 
-def render(report: ReportDto) -> str:
+def render_markdown(report: ReportDto) -> str:
     return "\n".join([
         *_header(report),
         *_rule_table(report),

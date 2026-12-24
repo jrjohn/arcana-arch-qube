@@ -6,7 +6,7 @@ from xml.etree.ElementTree import Element, SubElement, tostring
 from arch_qube.dto.report_dto import ReportDto
 
 
-def render(report: ReportDto) -> str:
+def render_junit(report: ReportDto) -> str:
     suite = Element("testsuite", {
         "name": f"arch-qube-{report.framework}",
         "tests": str(len(report.rules)),
