@@ -1,8 +1,7 @@
 <p align="center">
   <img src=".github/badges/architecture-qube-ai-powered-gold-f05748ed.svg" alt="Architecture Qube">
-  <img src=".github/badges/rules-22-blue.svg" alt="Rules">
-  <img src=".github/badges/profiles-14-blue-c608af55.svg" alt="Profiles">
-  <img src=".github/badges/tests-19-passing-brightgreen-cb763307.svg" alt="Tests">
+  <img src=".github/badges/rules-23-blue.svg" alt="Rules">
+  <img src=".github/badges/profiles-15-blue.svg" alt="Profiles">
   <img src=".github/badges/license-mit-green-544c7119.svg" alt="License">
 </p>
 
@@ -10,11 +9,12 @@
 
 <p align="center">
   <strong>AI-powered Architecture Quality Gate for CI/CD</strong><br>
-  Detect MVVM, Clean Architecture, and GoF pattern violations automatically.
+  Detect layering, Clean Architecture and MVVM violations automatically.
 </p>
 
 <p align="center">
   <a href="#quick-start">Quick Start</a> &bull;
+  <a href="#features">Features</a> &bull;
   <a href="#rules">Rules</a> &bull;
   <a href="#profiles">Profiles</a> &bull;
   <a href="#ci-integration">CI Integration</a> &bull;
@@ -28,15 +28,19 @@
 ```bash
 pip install -e .
 
-# Static scan only (free, ~0.5s)
-arch-qube scan ./src --framework angular
+# Static scan only (no API key, no network)
+arch-qube scan . --framework angular --no-ai
 
 # Static scan + AI semantic analysis
-arch-qube scan ./src --framework springboot --api-key $ANTHROPIC_API_KEY
+arch-qube scan . --framework springboot --api-key $ANTHROPIC_API_KEY
 
-# PR mode: only scan changed files
-arch-qube scan ./src --framework react --diff-only --ci
+# CI: silent when it passes, says why when it fails
+arch-qube scan . --framework react --no-ai --ci
 ```
+
+Scan the **repository root**, not `./src`: the source directory is found from the profile, and the
+test-suite and README-claims rules need `tests/`, `README.md` and `docs/readme-claims.yaml`. A project
+without `docs/readme-claims.yaml` fails ([docs/readme-claims.md](docs/readme-claims.md)).
 
 ### Example Output
 
@@ -58,21 +62,47 @@ PASS — 100.0/100 (A+)
 
 ---
 
+## Features
+
+Each line below is a claim checked by this tool's own `readme-claims` rule: see
+[docs/readme-claims.yaml](docs/readme-claims.yaml) for the code and the tests behind it.
+
+- **23 rules** in YAML: common, client, backend and module boundary, README claims; 6 of them can only be judged by the AI stage
+- **15 framework profiles**: which directory is which layer, and what each layer may import
+- **Import graph from syntax trees** (tree-sitter), so comments, strings and multi-line imports are read correctly
+- **Reported regex fallback** when a grammar cannot load, never a silent one
+- **Layer direction** check: no upward and no layer-skipping imports
+- **Only the DI container names an implementation** (`*Impl`)
+- **No database access in the service layer**; in a project without layers, none outside a repository
+- **HTTP handlers outside the controller layer** are found by their signature (Rust/axum only)
+- **Boundary methods stay small**: by length, or by business logic for immediate-mode UI
+- **Module boundaries**: a module is used only through its public files
+- **README claims gate**: every listed feature must be wired and tested, and with `--junit` its tests must have passed
+- **Honest scoring**: a rule that looked at nothing is reported as not evaluated, not as 100%
+- **Unlayered projects fail** instead of passing every layer rule for free
+- **Project layers** in the project's own `arch-qube.yaml` (`layer_paths`, `dip_ports`)
+- **AI semantic review** with Claude for rules that patterns cannot check, cached by model + prompt
+- **Changed files only** (`--diff-only`) for the AI review; [see its limit](#ai-analysis)
+- **Five report formats**: JSON, Markdown, SonarQube Generic Issue Import, JUnit XML, shields.io badge
+- **CI mode** (`--ci`): silent on pass; on failure prints each violated rule with file and line
+- **`arch-qube init`** writes a config file, updates `.gitignore` and can install a pre-commit hook
+- **Custom rules and profiles** from your own directories (`--rules`, `--profiles`)
+
 ## How It Works
 
 ```
-arch-qube scan ./src --framework angular --ci
+arch-qube scan . --framework angular --ci
         │
-        ├── Stage 1: Static scanner (free, ~0.5s) — regex import graph, NOT a syntax tree
-        │   ├── Import graph (regex-parsed imports) → layer direction violations
+        ├── Stage 1: Static scanner — no network
+        │   ├── Import graph (tree-sitter)  → layer direction violations
         │   ├── File structure → impl/ colocation
         │   ├── Naming → *Impl convention
         │   └── Annotations → @Transactional placement
         │
-        ├── Stage 2: AI Analyzer (Claude API, ~$0.01/PR)
+        ├── Stage 2: AI Analyzer (Claude API; only with an API key)
         │   ├── Semantic analysis (business logic in boundary?)
         │   ├── MVVM I/O/E pattern compliance
-        │   ├── Cache strategy verification
+        │   ├── Cache strategy verification (client)
         │   └── Results cached by model + prompt hash
         │
         └── Output
@@ -110,14 +140,14 @@ forces the fallback.
 
 | # | Rule | Severity | Weight | Check |
 |---|------|----------|--------|-------|
-| 1 | Layer Direction | Critical | 15 | AST |
-| 2 | Interface/Impl Colocation | Major | 5 | AST |
-| 3 | Impl Import Restriction | Critical | 8 | AST |
-| 4 | Impl Naming Convention | Minor | 3 | AST |
-| 5 | DTO/Entity Separation | Major | 7 | AI |
-| 6 | No Business Logic in Boundary | Major | 8 | AI |
+| 1 | Layer Direction | Critical | 15 | Static |
+| 2 | Interface/Impl Colocation | Major | 5 | Static |
+| 3 | Impl Import Restriction | Critical | 8 | Static |
+| 4 | Impl Naming Convention | Minor | 3 | Static |
+| 5 | DTO/Entity Separation | Major | 7 | Static+AI |
+| 6 | No Business Logic in Boundary | Major | 8 | Static+AI |
 | 7 | Defense-in-Depth Security | Critical | 5 | AI |
-| 8 | Test Coverage >= 95% | Major | 5 | AST |
+| 8 | Test suite exists (coverage itself is **not** measured) | Major | 5 | Static |
 
 ### Client (Web + Mobile + Desktop)
 
@@ -125,36 +155,41 @@ forces the fallback.
 |---|------|----------|--------|-------|
 | 9 | MVVM I/O/E Structure | Critical | 3 | AI |
 | 10 | MVVM I/O/E Models | Major | 3 | AI |
-| 11 | Unidirectional Data Flow | Critical | 3 | AST+AI |
-| 12 | View Cannot Call Service | Critical | 3 | AST |
+| 11 | Unidirectional Data Flow | Critical | 3 | Static+AI |
+| 12 | View Cannot Call Service | Critical | 3 | Static |
 | 13 | 4-Layer Progressive Cache | Major | 3 | AI |
-| 14 | Type-Safe NavGraph | Major | 3 | AST+AI |
+| 14 | Type-Safe NavGraph | Major | 3 | Static+AI |
 | 15 | Offline-First Design | Major | 3 | AI |
 
 ### Backend (Cloud Services)
 
 | # | Rule | Severity | Weight | Check |
 |---|------|----------|--------|-------|
-| 16 | Controller->Service->Repo->DAO | Critical | 5 | AST |
-| 17 | Service Cannot Access DB | Critical | 5 | AST |
-| 18 | Controller Cannot Use DAO | Critical | 4 | AST |
-| 19 | Transaction at Service Only | Critical | 4 | AST |
+| 16 | Controller->Service->Repo->DAO | Critical | 5 | Static |
+| 17 | Service Cannot Access DB | Critical | 5 | Static |
+| 18 | Controller Cannot Use DAO | Critical | 4 | Static |
+| 19 | Transaction at Service Only | Critical | 4 | Static |
 | 20 | Controller Uses DTO | Major | 3 | AI |
-| 21 | Repository Cannot Call Service | Critical | 2 | AST |
+| 21 | Repository Cannot Call Service | Critical | 2 | Static |
 
-### Modules (All Platforms)
+### Modules and README (All Platforms)
 
 | # | Rule | Severity | Weight | Check |
 |---|------|----------|--------|-------|
-| 22 | Module Boundary (public API only) | Major | 5 | AST |
+| 22 | Module Boundary (public API only) | Major | 5 | Static |
+| 23 | README Claims Are Implemented | Critical | 10 | Static |
 
-**Add a rule = add a YAML file** (plus a handler in `scanner.py` for any new check name).
+"Static+AI" rules are judged by their static check alone unless the AI stage runs; "AI" rules are
+then **not evaluated** and do not count.
 
-> **About "AST":** the `Check` column, `ast_checks:` in rule YAML and `check_type: "ast"` in reports
-> are historical names kept for compatibility. These checks do **not** parse a syntax tree: imports
-> are read with a per-language regex into an import graph, plus file-layout and content patterns.
-> Multi-line imports, macros, conditional compilation and re-exports can be missed. A tree-sitter
-> migration is planned: [docs/tree-sitter-migration.md](docs/tree-sitter-migration.md).
+**Add a rule = add a YAML file.** A new check name also needs code: a handler in one of the
+`CheckProvider`s under `src/arch_qube/services/impl/` (see [AGENTS.md](AGENTS.md)).
+
+> **About "AST":** `ast_checks:` in rule YAML and `check_type: "ast"` in reports are historical names
+> for *static* checks. Imports do come from syntax trees; the other static checks are file-layout and
+> line patterns, so macros, conditional compilation and unusual formatting can be missed. The
+> console and the JSON `static_analysis` field still describe imports as regex-parsed, which has
+> been out of date since tree-sitter was added; `import_parsers` says what really read each file type.
 
 ### Scoring
 
@@ -170,15 +205,18 @@ forces the fallback.
 
 ## Profiles
 
-14 framework profiles with platform-specific layer definitions:
+15 framework profiles with platform-specific layer definitions. The name in `code` is the value for
+`--framework`:
 
 | Platform | Frameworks |
 |----------|-----------|
-| **Web** | Angular, React, Vue |
-| **Mobile** | iOS (SwiftUI), Android (Compose), HarmonyOS (ArkUI) |
-| **Desktop** | Windows (WinUI 3) |
-| **Backend** | Spring Boot, Python/Flask, Go, Rust, Node.js |
-| **Embedded** | STM32, ESP32 |
+| **Web** | Angular `angular`, React `react`, Vue `vue` |
+| **Mobile** | iOS (SwiftUI) `ios`, Android (Compose) `android`, HarmonyOS (ArkUI) `harmonyos` |
+| **Desktop** | Windows (WinUI 3) `windows`, Rust (egui) `rust-desktop` |
+| **Backend** | Spring Boot `springboot`, Python/Flask `python`, Go `go`, Rust `rust`, Node.js `nodejs` |
+| **Embedded** | STM32 `stm32`, ESP32 `esp32` |
+
+`arch-qube init` offers all of them except `rust-desktop`.
 
 Each profile defines: layer paths, allowed dependencies, import patterns, file extensions, DI container files, naming conventions.
 
@@ -192,10 +230,9 @@ Each profile defines: layer paths, allowed dependencies, import patterns, file e
 stage('Architecture Qube') {
     steps {
         sh '''
-            arch-qube scan ./src \
+            arch-qube scan . \
                 --framework ${FRAMEWORK} \
-                --ci \
-                --diff-only \
+                --no-ai --ci \
                 --format json,markdown,sonar,junit
         '''
     }
@@ -220,14 +257,14 @@ sonar.externalIssuesReportPaths=arch-qube-reports/arch-qube-sonar.json
 ```bash
 #!/bin/sh
 # .git/hooks/pre-commit
-arch-qube scan ./src --framework angular --no-ai --ci --diff-only
+arch-qube scan . --framework angular --no-ai --ci
 ```
 
 ### GitHub Actions
 
 ```yaml
 - name: Architecture Qube
-  run: arch-qube scan ./src -f react --ci --diff-only
+  run: arch-qube scan . -f react --ci
   env:
     ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
@@ -241,32 +278,37 @@ Stage 2 uses Claude API for semantic checks the static scan cannot detect:
 - **Business logic in Controller** — is this `if/else` domain logic or routing?
 - **MVVM I/O/E compliance** — does the ViewModel have proper input/output/effect segments?
 - **DTO leakage** — does the Entity leak through the API boundary?
-- **Cache strategy** — is the 4-layer cascade implemented?
+- **Cache strategy** — is the 4-layer cascade implemented? (client profiles)
 
 **Cost control:**
-- Only scans changed files in PR mode (`--diff-only`)
+- `--diff-only` reviews only the files changed since `--base-branch`. The static scan always covers the
+  whole project. **Limit:** this works when the source root is the repository root. When the profile
+  uses a sub-directory such as `src/`, no changed file is recognised and every file is reviewed.
+- **Limit:** rules 7, 14 and 15 ask about the project as a whole, but each request carries the path of a
+  single file and no content, so treat their AI verdicts as weak.
 - Results cached by a hash of model + full prompt (switching model or editing a prompt template invalidates the cache)
 - Skip files > 50KB
 - Model: `claude-sonnet-5-5` by default; override with `--ai-model` or `ARCH_QUBE_AI_MODEL`
-- ~$0.01 per PR
 
 ---
 
 ## CLI Reference
 
 ```
-arch-qube scan <path> [options]
+arch-qube scan [PATH] [options]        (default: the current directory)
 
 Options:
   -f, --framework TEXT    Framework profile (required)
-  --rules PATH            Custom rules directory
-  --profiles PATH         Custom profiles directory
+  --rules PATH            Rules directory, used instead of the bundled rules
+  --profiles PATH         Profiles directory, used instead of the bundled profiles
   --threshold FLOAT       Pass/fail score 0-100 (default: 95)
   -o, --output PATH       Output directory (default: arch-qube-reports/)
   --format TEXT           json,markdown,sonar,junit,badge (default: json,markdown)
-  --ci                    CI mode: exit 1 on fail
+  --ci                    CI mode: silent on PASS, prints a failure summary on FAIL
+  --ci-max-locations N    With --ci: file:line entries listed per violated rule (default: 10)
+  --junit PATH            JUnit XML of this CI run: README claims' tests must have passed (repeatable)
   --no-ai                 Skip AI analysis (static scan only)
-  --diff-only             Only scan git-changed files
+  --diff-only             AI review of git-changed files only
   --base-branch TEXT      Base branch for diff (default: main)
   --api-key TEXT          Claude API key (or ANTHROPIC_API_KEY env)
   --ai-model TEXT         Claude model for AI checks (or ARCH_QUBE_AI_MODEL env; default claude-sonnet-5-5)
@@ -275,6 +317,8 @@ Exit codes:
   0  PASS (score >= threshold)
   1  FAIL (score < threshold or critical violation)
   2  ERROR (config/setup issue)
+
+arch-qube init --framework NAME [--hook]
 ```
 
 ---
@@ -291,10 +335,24 @@ Any **critical** rule failure = automatic FAIL regardless of score.
 
 ---
 
+## Development
+
+```bash
+pip install -e '.[dev]'
+python -m pytest                              # includes a scan of this repository by itself
+arch-qube scan . --framework python --no-ai   # the same scan, with the report
+```
+
+The code follows the layers the tool enforces: [AGENTS.md](AGENTS.md) says what goes where.
+
+---
+
 ## Adding Custom Rules
 
 ```yaml
-# rules/custom/my-rule.yaml
+# my-rules/my-rule.yaml — run with: arch-qube scan . -f <framework> --rules my-rules/
+# The directory replaces the bundled rules: copy the ones you want to keep into it.
+# prompt_template is a format string: write literal braces twice.
 id: my-custom-rule
 name: "My Custom Architecture Rule"
 category: common
@@ -310,7 +368,7 @@ ai_checks:
     prompt_template: |
       Check this file for my custom pattern...
       {file_content}
-      Respond JSON: {"compliant": true/false, "violations": [...]}
+      Respond JSON: {{"compliant": true/false, "violations": [...]}}
 
 scoring:
   method: percentage
@@ -321,7 +379,7 @@ scoring:
 
 ## License
 
-MIT License - see [LICENSE](LICENSE) for details.
+MIT (declared in `pyproject.toml`).
 
 ---
 

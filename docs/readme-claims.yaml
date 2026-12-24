@@ -1,0 +1,207 @@
+# README feature -> wiring + tests ledger, checked by rule `readme-claims` (#23) on this repository
+# itself (tests/test_this_repository.py). Format: docs/readme-claims.md
+version: 1
+claims:
+  - id: rules
+    readme: "23 rules"
+    wired:
+      - symbol: RuleRepositoryImpl
+        from: src/arch_qube/di_container.py
+      - symbol: find_all
+        from: src/arch_qube/services/impl/quality_gate_service_impl.py
+    tests:
+      - tests/test_rules.py
+      - test_readme_counts_match_what_ships
+  - id: profiles
+    readme: "15 framework profiles"
+    wired:
+      - symbol: ProfileRepositoryImpl
+        from: src/arch_qube/di_container.py
+      - symbol: ProfileService
+        from: src/arch_qube/services/impl/quality_gate_service_impl.py
+    tests:
+      - test_readme_counts_match_what_ships
+      - tests/test_renamed_template.py
+  - id: import-graph
+    readme: "Import graph from syntax trees"
+    wired:
+      - symbol: extract_imports
+        from: src/arch_qube/services/impl/import_graph_service_impl.py
+      - symbol: ImportGraphServiceImpl
+        from: src/arch_qube/di_container.py
+    tests:
+      - tests/test_tree_sitter_imports.py
+  - id: regex-fallback
+    readme: "Reported regex fallback"
+    wired:
+      - symbol: by_pattern
+        from: src/arch_qube/services/impl/import_graph_service_impl.py
+      - symbol: print_parser_fallbacks
+        from: src/arch_qube/controllers/scan_controller.py
+    tests:
+      - test_fallback_is_reported_not_silent
+      - test_ci_reports_a_parser_fallback
+      - test_same_imports_with_and_without_tree_sitter
+  - id: layer-direction
+    readme: "Layer direction"
+    wired:
+      - symbol: ImportCheckProviderImpl
+        from: src/arch_qube/di_container.py
+      - is_allowed_dependency
+    tests:
+      - tests/test_dependency_inversion.py
+      - tests/test_scanner.py
+  - id: impl-only-in-di
+    readme: "Only the DI container names an implementation"
+    wired:
+      - symbol: names_impl
+        from: src/arch_qube/services/impl/import_check_provider_impl.py
+      - symbol: swift_impl_references
+        from: src/arch_qube/services/impl/import_check_provider_impl.py
+    tests:
+      - tests/test_di_scope_narrowed.py
+      - tests/test_impl_import_di_scope.py
+  - id: no-db-in-service
+    readme: "No database access in the service layer"
+    wired:
+      - symbol: ContentCheckProviderImpl
+        from: src/arch_qube/di_container.py
+      - symbol: DataAccessPatterns
+        from: src/arch_qube/services/impl/content_check_provider_impl.py
+    tests:
+      - tests/test_unlayered_and_db_evidence.py
+      - test_denominator_is_files_the_rule_checked
+  - id: http-handlers
+    readme: "HTTP handlers outside the controller layer"
+    wired:
+      - symbol: axum_handlers
+        from: src/arch_qube/services/impl/content_check_provider_impl.py
+    tests:
+      - tests/test_handlers_in_controller.py
+  - id: boundary-size
+    readme: "Boundary methods stay small"
+    wired:
+      - symbol: functions
+        from: src/arch_qube/services/impl/content_check_provider_impl.py
+      - symbol: logic_points
+        from: src/arch_qube/services/impl/content_check_provider_impl.py
+    tests:
+      - tests/test_content_checks.py
+      - tests/test_rust_desktop_refine.py
+  - id: module-boundaries
+    readme: "Module boundaries"
+    wired:
+      - symbol: module_of
+        from: src/arch_qube/services/impl/import_check_provider_impl.py
+      - symbol: may_use
+        from: src/arch_qube/services/impl/import_check_provider_impl.py
+    tests:
+      - tests/test_module_boundary.py
+  - id: readme-claims
+    readme: "README claims gate"
+    wired:
+      - symbol: ReadmeClaimsServiceImpl
+        from: src/arch_qube/di_container.py
+      - symbol: why_not_wired
+        from: src/arch_qube/services/impl/readme_claims_service_impl.py
+      - symbol: why_not_passed
+        from: src/arch_qube/services/impl/readme_claims_service_impl.py
+    tests:
+      - tests/test_readme_claims.py
+  - id: honest-scoring
+    readme: "Honest scoring"
+    wired:
+      - symbol: ScoringServiceImpl
+        from: src/arch_qube/di_container.py
+      - symbol: compute_compliance
+        from: src/arch_qube/services/impl/static_scan_service_impl.py
+    tests:
+      - tests/test_honest_scoring.py
+      - test_empty_scope_is_not_evaluated
+      - test_denominator_is_files_the_rule_checked
+  - id: unlayered
+    readme: "Unlayered projects fail"
+    wired:
+      - symbol: is_unlayered
+        from: src/arch_qube/services/impl/static_scan_service_impl.py
+    tests:
+      - tests/test_unlayered_and_db_evidence.py
+      - tests/test_client_unlayered.py
+      - tests/test_embedded_unlayered.py
+  - id: project-layers
+    readme: "Project layers"
+    wired:
+      - symbol: apply_settings
+        from: src/arch_qube/services/impl/profile_service_impl.py
+    tests:
+      - tests/test_project_layer_paths.py
+      - test_project_layers_are_announced_and_a_wrong_name_exits_2
+  - id: ai-review
+    readme: "AI semantic review"
+    wired:
+      - symbol: AiReviewServiceImpl
+        from: src/arch_qube/di_container.py
+      - symbol: ClaudeDaoImpl
+        from: src/arch_qube/di_container.py
+      - symbol: find_cached
+        from: src/arch_qube/services/impl/ai_review_service_impl.py
+    tests:  # against a stand-in client: no test calls the real Claude API
+      - test_cache_misses_after_model_change
+      - test_ai_findings_reach_the_report
+      - test_merging_ai_results
+      - tests/test_ai.py
+  - id: diff-only
+    readme: "Changed files only"
+    wired:
+      - symbol: GitDaoImpl
+        from: src/arch_qube/di_container.py
+      - symbol: changed_files
+        from: src/arch_qube/services/impl/quality_gate_service_impl.py
+    tests:
+      - test_diff_only_sends_only_changed_files_to_the_ai
+      - test_changed_files_keeps_only_the_profiles_extensions
+  - id: report-formats
+    readme: "Five report formats"
+    wired:
+      - symbol: ReportServiceImpl
+        from: src/arch_qube/di_container.py
+      - symbol: render_json
+        from: src/arch_qube/services/impl/report_service_impl.py
+      - symbol: render_markdown
+        from: src/arch_qube/services/impl/report_service_impl.py
+      - symbol: render_sonar
+        from: src/arch_qube/services/impl/report_service_impl.py
+      - symbol: render_junit
+        from: src/arch_qube/services/impl/report_service_impl.py
+      - symbol: render_badge
+        from: src/arch_qube/services/impl/report_service_impl.py
+    tests:
+      - tests/test_reports.py
+      - test_scan_writes_every_requested_format
+  - id: ci-mode
+    readme: "CI mode"
+    wired:
+      - symbol: format_ci_failure
+        from: src/arch_qube/controllers/scan_view.py
+      - symbol: print_verdict
+        from: src/arch_qube/controllers/scan_controller.py
+    tests:
+      - test_ci_fail_prints_why
+      - test_ci_pass_stays_quiet
+  - id: init
+    readme: "arch-qube init"
+    wired:
+      - symbol: ProjectInitServiceImpl
+        from: src/arch_qube/di_container.py
+      - symbol: init
+        from: src/arch_qube/cli.py
+    tests:
+      - test_init_in_an_empty_directory
+      - test_init_installs_an_executable_hook_and_extends_gitignore_once
+  - id: custom-rules
+    readme: "Custom rules and profiles"
+    wired:
+      - symbol: to_scan_request
+        from: src/arch_qube/controllers/scan_controller.py
+    tests:
+      - test_custom_rules_and_profiles_directories
