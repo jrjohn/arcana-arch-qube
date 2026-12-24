@@ -1,8 +1,6 @@
-"""Test AI module (response parser, prompt builder, cache)."""
-from pathlib import Path
-from arch_qube.ai.response_parser import parse_ai_response, _extract_json
-from arch_qube.ai.cache import get_file_hash, CACHE_DIR, clear_cache
-from arch_qube.ai.prompt_builder import SYSTEM_PROMPT
+"""Test AI module (response parser, prompt)."""
+from arch_qube.mappers.ai_verdict_mapper import _extract_json, parse_ai_response
+from arch_qube.services.checks.review_prompt import SYSTEM_PROMPT
 
 
 def test_parse_compliant_response():
@@ -49,24 +47,6 @@ def test_extract_json_direct():
 def test_extract_json_from_fences():
     result = _extract_json('```json\n{"key": "value"}\n```')
     assert result == {"key": "value"}
-
-
-def test_file_hash_deterministic(tmp_path):
-    f = tmp_path / "test.txt"
-    f.write_text("hello world")
-    h1 = get_file_hash(f)
-    h2 = get_file_hash(f)
-    assert h1 == h2
-    assert len(h1) == 16
-
-
-def test_file_hash_changes_with_content(tmp_path):
-    f = tmp_path / "test.txt"
-    f.write_text("version 1")
-    h1 = get_file_hash(f)
-    f.write_text("version 2")
-    h2 = get_file_hash(f)
-    assert h1 != h2
 
 
 def test_system_prompt_has_json_schema():

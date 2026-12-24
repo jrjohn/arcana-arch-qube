@@ -8,8 +8,9 @@ from arch_qube.profiles.loader import load_profile
 from arch_qube.rules.loader import load_rules
 from arch_qube.rules.models import Severity
 from arch_qube.scanner import run_ast_scan
-from arch_qube.scanners.readme_claims import check_readme_claims, feature_items
+from arch_qube.services.checks.feature_list import feature_items
 from arch_qube.scoring.engine import build_report
+from tests.support import check_readme_claims
 
 PROFILES_DIR = Path(__file__).parent.parent / "src" / "arch_qube" / "profiles"
 RULES_DIR = Path(__file__).parent.parent / "src" / "arch_qube" / "rules"
@@ -383,5 +384,5 @@ def test_ios_ui_tests_target_names_are_citable(tmp_path):
     ("app/src/main/java/androidTest/B.kt", False),
 ])
 def test_is_test_path_gradle_source_sets(rel, expected):
-    from arch_qube.scanners.content_checks import _is_test_path
-    assert _is_test_path(rel) is expected
+    from arch_qube.core.source_sets import is_test_path
+    assert is_test_path(rel) is expected

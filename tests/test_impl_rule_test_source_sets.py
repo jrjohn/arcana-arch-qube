@@ -7,7 +7,7 @@ from pathlib import Path
 from arch_qube.profiles.loader import load_profile
 from arch_qube.rules.loader import load_rules
 from arch_qube.scanner import run_ast_scan
-from arch_qube.scanners.import_graph import _in_test_dir
+from arch_qube.core.source_sets import in_test_dir
 
 PROFILES_DIR = Path(__file__).parent.parent / "src" / "arch_qube" / "profiles"
 RULES_DIR = Path(__file__).parent.parent / "src" / "arch_qube" / "rules"
@@ -34,11 +34,11 @@ def test_test_source_set_is_exempt_but_main_is_not(tmp_path):
 
 
 def test_in_test_dir():
-    assert _in_test_dir("app/src/test/java/x/FooTest.kt")
-    assert _in_test_dir("app/src/androidTest/java/x/FooTest.kt")
-    assert _in_test_dir("ChatTimelinePocUITests/Foo.swift")
-    assert not _in_test_dir("app/src/main/java/x/ui/Screen.kt")
-    assert not _in_test_dir("src/latest/Foo.kt")
+    assert in_test_dir("app/src/test/java/x/FooTest.kt")
+    assert in_test_dir("app/src/androidTest/java/x/FooTest.kt")
+    assert in_test_dir("ChatTimelinePocUITests/Foo.swift")
+    assert not in_test_dir("app/src/main/java/x/ui/Screen.kt")
+    assert not in_test_dir("src/latest/Foo.kt")
 
 
 def test_rule_03_end_to_end_flags_main_but_not_test(tmp_path):

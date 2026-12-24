@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from arch_qube.profiles.loader import load_profile
-from arch_qube.scanners.import_graph import build_import_graph
+from tests.support import build_import_graph, import_parsers
 
 PROFILES = Path(__file__).parent.parent / "src" / "arch_qube" / "profiles"
 
@@ -133,19 +133,17 @@ def test_import_targets(tmp_path, framework, rel, content, expected):
 
 def test_fallback_is_reported_not_silent(tmp_path, monkeypatch):
     """With the grammar unavailable the regex parser runs, and the report says so."""
-    from arch_qube.scanners.import_graph import import_parser_report
     f = tmp_path / "src/app/m.ts"
     f.parent.mkdir(parents=True)
     f.write_text("import A from '@acme/alpha';\n")
     profile = load_profile(PROFILES, "angular")
 
-    build_import_graph(tmp_path, profile)
-    assert import_parser_report(profile)[".ts"]["mode"].startswith("tree-sitter (typescript")
+    assert import_parsers(tmp_path, profile)[".ts"]["mode"].startswith("tree-sitter (typescript")
 
     monkeypatch.setenv("ARCH_QUBE_NO_TREE_SITTER", "typescript")
     targets = {e.target_import for e in build_import_graph(tmp_path, profile)}
     assert "@acme/alpha" in targets  # the regex still finds the plain import
-    rep = import_parser_report(profile)[".ts"]
+    rep = import_parsers(tmp_path, profile)[".ts"]
     assert rep["mode"].startswith("regex fallback") and rep["files"] == {"tree_sitter": 0, "regex": 1}
 
 

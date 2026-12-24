@@ -8,8 +8,10 @@ Each fix is paired with the violation it must NOT hide (gates-that-never-looked)
 from pathlib import Path
 
 from arch_qube.profiles.loader import load_profile
-from arch_qube.scanners.content_checks import _logic_points
-from arch_qube.scanners.import_graph import _expand_use, blank_rust_cfg_test, build_import_graph
+from arch_qube.core.rust_source import blank_rust_cfg_test
+from arch_qube.services.checks.logic_points import logic_points
+from arch_qube.services.parsing.rust_use import expand_use
+from tests.support import build_import_graph
 
 from tests.test_rust_desktop import GOOD, PROFILES, _crate, _scan, _write
 
@@ -156,16 +158,16 @@ def test_shell_state_machine_stays_flagged(tmp_path):
 
 
 def test_logic_points_ignore_layout_math_and_ui_branching():
-    assert _logic_points(LONG_UI.splitlines())[0] == 0
-    pts, hits = _logic_points(LOGIC_IN_VIEW.splitlines())
+    assert logic_points(LONG_UI.splitlines())[0] == 0
+    pts, hits = logic_points(LOGIC_IN_VIEW.splitlines())
     assert pts > 6 and hits["infra call"] == 2 and hits["mutation"] == 3
     # a lookup table and a styling function are not decisions/mutations
     table = "fn key(r: &Route) -> &str {\n match r {\n Route::Home => \"nav.home\",\n" \
             " Route::Orders => \"nav.orders\",\n Route::Settings(_) => \"nav.settings\",\n }\n}"
     style = "fn visuals(p: &Palette) -> Visuals {\n let mut v = Visuals::dark();\n" \
             " v.panel_fill = p.background;\n v.window_fill = p.pane;\n v\n}"
-    assert _logic_points(table.splitlines())[0] == 0
-    assert _logic_points(style.splitlines())[0] == 0
+    assert logic_points(table.splitlines())[0] == 0
+    assert logic_points(style.splitlines())[0] == 0
 
 
 def test_other_profiles_keep_the_line_count():
@@ -224,8 +226,8 @@ def test_plugin_api_files_stay_in_plugin_api(tmp_path):
 
 
 def test_use_groups_are_expanded():
-    assert _expand_use("a::{B, c::{D, self}, E as F, g::*}") == ["a::B", "a::c::D", "a::c", "a::E", "a::g"]
-    assert _expand_use("x::Basket") == ["x::Basket"]  # "as" inside a name is not an alias
+    assert expand_use("a::{B, c::{D, self}, E as F, g::*}") == ["a::B", "a::c::D", "a::c", "a::E", "a::g"]
+    assert expand_use("x::Basket") == ["x::Basket"]  # "as" inside a name is not an alias
 
 
 def test_multiline_use_group_resolves_each_item(tmp_path):

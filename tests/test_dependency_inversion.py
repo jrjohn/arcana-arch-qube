@@ -7,7 +7,8 @@ from pathlib import Path
 from arch_qube.profiles.loader import load_profile
 from arch_qube.rules.loader import load_rules
 from arch_qube.scanner import run_ast_scan
-from arch_qube.scanners.import_graph import build_import_graph
+from arch_qube.di_container import container
+from tests.support import build_import_graph
 
 PROFILES = Path(__file__).parent.parent / "src" / "arch_qube" / "profiles"
 RULES = Path(__file__).parent.parent / "src" / "arch_qube" / "rules"
@@ -84,14 +85,13 @@ def test_layer_paths_match_whole_directory_names(tmp_path):
     # Glob layer paths ("*Data/") only take the project's own directories, which a scan binds.
     for d in ("ArcanaData", "Sources/Data"):
         (tmp_path / d).mkdir(parents=True)
-    ios.bind_project(tmp_path)
+    ios.bind_dir_names(container.source_repository.dir_names(tmp_path, ios.exclude_dirs))
     assert ios.classify_specific("SwiftData") is None          # Apple framework, not Data/
     assert ios.classify_specific("ArcanaData/Repo.swift") == "data"
     assert ios.classify_specific("Sources/Data/Repo.swift") == "data"
 
 
 def test_dependency_inversion_does_not_let_a_higher_layer_skip_down(tmp_path):
-    from arch_qube.scanners.import_graph import _below
-    order = ["controller", "service", "repository", "dao"]
-    assert _below("dao", "repository", order)
-    assert not _below("controller", "repository", order)
+    python = load_profile(PROFILES, "python")  # controller, service, repository, dao in that order
+    assert python.is_below("dao", "repository")
+    assert not python.is_below("controller", "repository")
