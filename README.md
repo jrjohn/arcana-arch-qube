@@ -67,7 +67,7 @@ PASS — 100.0/100 (A+)
 Each line below is a claim checked by this tool's own `readme-claims` rule: see
 [docs/readme-claims.yaml](docs/readme-claims.yaml) for the code and the tests behind it.
 
-- **23 rules** in YAML: common, client, backend and module boundary, README claims; 6 of them can only be judged by the AI stage
+- **23 rules** in YAML (common, client, backend, module boundary, README claims); 6 of them can only be judged by the AI stage
 - **15 framework profiles**: which directory is which layer, and what each layer may import
 - **Import graph from syntax trees** (tree-sitter), so comments, strings and multi-line imports are read correctly
 - **Reported regex fallback** when a grammar cannot load, never a silent one
