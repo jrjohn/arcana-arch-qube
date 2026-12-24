@@ -58,6 +58,7 @@ def test_empty_scope_is_not_evaluated(tmp_path):
     rules[0].ast_checks[0].params["forbidden_layers"] = ["dao"]  # no dao files exist
     [res] = run_ast_scan(app, profile, rules, project_root=tmp_path)
     assert res.evaluated is False  # nothing to look at: unknown, not 100%
+    assert res.not_applicable  # and the report says why
 
 
 def test_boolean_rule_with_ai_violation_scores_zero(tmp_path, monkeypatch):

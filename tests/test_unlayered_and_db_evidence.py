@@ -58,3 +58,18 @@ def test_tool_executor_execute_is_not_database_access():
 def test_real_sqlx_in_service_is_flagged():
     db = _scan("rust_sqlx_service")["service-no-db"]
     assert any(v.file.endswith("user_service.rs") for v in db.violations)
+
+
+def test_a_custom_rule_file_without_evidence_settings_behaves_like_the_bundled_one(tmp_path):
+    """The generic-call exemption used to be a constant in the scanner; it is rule data now, and a
+    --rules directory written for an older version must still get it."""
+    rules = tmp_path / "rules"
+    rules.mkdir()
+    (rules / "db.yaml").write_text("id: db\nseverity: critical\nast_checks:\n  - check: no_db_in_service\n"
+                                   "    params: {forbidden_patterns: ['.execute(']}\n")
+    app = tmp_path / "app"
+    (app / "services").mkdir(parents=True)
+    (app / "services" / "tool.py").write_text("def run(executor):\n    return executor.execute('tool')\n")
+    (app / "services" / "sql.py").write_text("def run(c):\n    return c.execute('SELECT a FROM b')\n")
+    [res] = run_ast_scan(app, load_profile(PROFILES_DIR, "python"), load_rules(rules))
+    assert [(v.file, v.line) for v in res.violations] == [("services/sql.py", 2)]
