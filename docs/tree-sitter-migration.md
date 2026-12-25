@@ -1,6 +1,8 @@
 # 後續計畫:靜態檢查改用 tree-sitter
 
-狀態:**提案(尚未開始)**。2026-12-09 計分修正 PR 只做「誠實標示」,不換解析器。
+狀態:**import 解析已改用 tree-sitter**(步驟 1–3;實作在 `services/parsing/tree_sitter_imports.py`,
+載不到 grammar 時退回 regex 並在報告標示);**步驟 4、5 尚未做**。以下是當初的提案原文,檔案路徑為
+分層重構前的位置。
 
 ## 現況(為什麼要改)
 

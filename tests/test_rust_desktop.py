@@ -8,7 +8,8 @@ from pathlib import Path
 from arch_qube.profiles.loader import load_profile
 from arch_qube.rules.loader import load_rules
 from arch_qube.scanner import run_ast_scan
-from arch_qube.scanners.import_graph import build_import_graph
+from arch_qube.di_container import container
+from tests.support import build_import_graph
 
 PROFILES = Path(__file__).parent.parent / "src" / "arch_qube" / "profiles"
 RULES = Path(__file__).parent.parent / "src" / "arch_qube" / "rules"
@@ -79,8 +80,8 @@ def _plant(tmp_path: Path, rel: str, line: str) -> dict:
 def test_every_source_file_lands_in_a_layer(tmp_path):
     _write(tmp_path, GOOD)
     profile = load_profile(PROFILES, "rust-desktop")
-    layers = {str(f.relative_to(tmp_path)): profile.classify_specific(str(f.relative_to(tmp_path)))
-              for f in profile.source_files(tmp_path, ".rs")}
+    layers = {f: profile.classify_specific(f)
+              for f in container.source_repository.source_files(tmp_path, profile)}
     assert None not in layers.values(), [k for k, v in layers.items() if v is None]
     assert not any(k.startswith("target/") for k in layers)
     assert layers["crates/arcana-ui/src/pages/order_list/view.rs"] == "view"

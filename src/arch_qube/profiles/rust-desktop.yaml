@@ -70,7 +70,7 @@ allowed_dependencies:
   app: [view, viewmodel, plugin_contract, service, sync, repository, dao, plugin_host, plugin_api, plugin, domain, core]
 
 # Rule 06 for an immediate-mode UI: a View function is scored by business-logic constructs, not
-# its length (see content_checks._logic_points).
+# its length (see services/checks/logic_points.py).
 boundary_measure: logic
 
 import_pattern: "use\\s+(?:crate::)?([a-zA-Z0-9_:]+)"

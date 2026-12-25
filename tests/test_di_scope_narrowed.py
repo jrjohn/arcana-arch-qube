@@ -13,7 +13,8 @@ import pytest
 from arch_qube.profiles.loader import load_profile
 from arch_qube.rules.loader import load_rules
 from arch_qube.scanner import run_ast_scan
-from arch_qube.scanners.import_graph import ImportEdge, check_impl_import_restriction
+from arch_qube.domain.import_graph import ImportEdge
+from tests.support import check_impl_import_restriction
 
 PROFILES_DIR = Path(__file__).parent.parent / "src" / "arch_qube" / "profiles"
 RULES_DIR = Path(__file__).parent.parent / "src" / "arch_qube" / "rules"

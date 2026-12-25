@@ -58,11 +58,13 @@ def test_empty_scope_is_not_evaluated(tmp_path):
     rules[0].ast_checks[0].params["forbidden_layers"] = ["dao"]  # no dao files exist
     [res] = run_ast_scan(app, profile, rules, project_root=tmp_path)
     assert res.evaluated is False  # nothing to look at: unknown, not 100%
+    assert res.not_applicable  # and the report says why
 
 
 def test_boolean_rule_with_ai_violation_scores_zero(tmp_path, monkeypatch):
     _project(tmp_path)
-    import arch_qube.ai.analyzer as analyzer
+    from arch_qube.di_container import container
+    from arch_qube.dto.scan_dto import AiStats
 
     def fake_ai(source_root, profile, rules, changed_files=None, api_key=None, **_kw):
         r = RuleResult(rule_id="test-coverage", rule_name="Test Coverage", category="common",
@@ -70,9 +72,9 @@ def test_boolean_rule_with_ai_violation_scores_zero(tmp_path, monkeypatch):
                        violations=[Violation(file="services/s1_service.py", line=1,
                                              message="untested", check_type=CheckType.AI)],
                        files_checked=1, check_type=CheckType.AI)
-        return [r], analyzer.AiStats()
+        return [r], AiStats()
 
-    monkeypatch.setattr(analyzer, "run_ai_scan", fake_ai)
+    monkeypatch.setattr(container.ai_review_service, "review", fake_ai)
     from arch_qube.cli import main
     out = tmp_path / "out"
     res = CliRunner().invoke(main, ["scan", str(tmp_path), "--framework", "python",
@@ -101,13 +103,11 @@ def test_cache_misses_after_model_change(tmp_path, monkeypatch):
     app = _project(tmp_path)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setitem(sys.modules, "anthropic", types.SimpleNamespace(Anthropic=_FakeClient))
-    import arch_qube.ai.cache as cache
-    monkeypatch.setattr(cache, "CACHE_DIR", tmp_path / ".cache")
-    from arch_qube.ai.analyzer import run_ai_scan
+    from arch_qube.di_container import DIContainer
+    run_ai_scan = DIContainer().ai_review_service.review  # caches in the current directory
     profile = load_profile(PROFILES_DIR, "python")
     rules = [r for r in load_rules(RULES_DIR) if r.id == "no-business-logic-in-boundary"]
-    one = [app / "services" / "s1_service.py"]
-    profile.bind_project(tmp_path)
+    one = ["services/s1_service.py"]
 
     _, s1 = run_ai_scan(app, profile, rules, changed_files=one, api_key="k", model="model-a")
     _, s2 = run_ai_scan(app, profile, rules, changed_files=one, api_key="k", model="model-a")

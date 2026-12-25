@@ -7,7 +7,8 @@ files pass, while another Impl, a factory, and a non-impl file naming FooImpl ar
 from pathlib import Path
 
 from arch_qube.profiles.loader import load_profile
-from arch_qube.scanners.import_graph import ImportEdge, check_impl_import_restriction
+from arch_qube.domain.import_graph import ImportEdge
+from tests.support import check_impl_import_restriction
 
 ROOT = Path(__file__).parent / "fixtures" / "rust_impl_same_type"
 PROFILES_DIR = Path(__file__).parent.parent / "src" / "arch_qube" / "profiles"

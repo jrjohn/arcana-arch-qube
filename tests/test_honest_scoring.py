@@ -78,3 +78,17 @@ def test_every_bundled_rule_check_name_is_either_implemented_or_reported():
         assert not res.evaluated or implemented, rule.id
         assert implemented or not res.evaluated, rule.id
         assert res.unimplemented_checks == [n for n in names if n not in HANDLERS], rule.id
+
+
+def test_merging_ai_results():
+    from arch_qube.di_container import container
+    merge = container.scoring_service.merge_ai_results
+    static = _result(10, 100.0)
+    static.scope = {"a", "b"}
+    finding = Violation("a", 1, "m")
+    same = _result(10, 100.0, violations=[finding, finding])  # reported twice: counted once
+    ai_only = _result(7, 100.0)
+    silent = _result(10, 100.0, evaluated=False)
+    merged = merge([static], [silent, same, ai_only])
+    assert merged == [static, ai_only]
+    assert static.violations == [finding] and static.compliance == 50.0

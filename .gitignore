@@ -7,3 +7,5 @@ arch-qube-reports/
 dist/
 build/
 *.egg
+.coverage
+.arch-qube-cache/

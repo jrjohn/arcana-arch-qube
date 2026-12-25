@@ -1,0 +1,11 @@
+# Parameters of a check when the rule that uses it does not set them itself, so a rule file in a
+# custom --rules directory needs only its own patterns. {check name: params}
+no_db_in_service:
+  # Generic call names: they count as database access only in a file that also shows evidence of a
+  # database. `exec.execute(` on an MCP tool executor matched ".execute(" (2026-11-16 false positive).
+  weak_patterns:
+    - ".query("
+    - ".execute("
+  # One case-insensitive regex; a single matching code line makes the weak patterns count.
+  evidence: >-
+    sqlx|diesel|sea_orm|\bquery(_as|_scalar)?!|Executor<|MySqlPool|PgPool|SqlitePool|AnyPool|JdbcTemplate|EntityManager|\bknex\b|PrismaClient|\*sql\.DB|\*gorm\.DB|["'`]\s*(SELECT\s.+\sFROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b
