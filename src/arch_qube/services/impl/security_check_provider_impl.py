@@ -3,7 +3,7 @@ from __future__ import annotations
 from arch_qube.core.source_sets import is_test_path
 from arch_qube.domain.rule import PROJECT, AstCheck, Violation
 from arch_qube.services.check_provider import CheckProvider
-from arch_qube.services.checks.code_text import uncommented
+from arch_qube.services.checks.code_text import blanked, uncommented
 from arch_qube.services.checks.security_controls import Control, Defect
 from arch_qube.services.scan_context import Check, Declined, Judged, ScanContext
 
@@ -24,9 +24,10 @@ def _security_controls(ctx: ScanContext, check: AstCheck) -> Judged | Declined:
     if not code:
         return Declined("the scan found no source file")
     config = _config_files(ctx)
+    texts = {rel: blanked(text, check.params.get("identifiers", [])) for rel, text in {**code, **config}.items()}
     defects = [Defect.of(d) for d in check.params["defects"]]
     violations = [Violation(rel, line, d.what, d.fix)
-                  for d in defects for rel, text in {**code, **config}.items() for line in d.lines(rel, text)]
+                  for d in defects for rel, text in texts.items() for line in d.lines(rel, text)]
     notes = ["checked: " + "; ".join(d.what for d in defects)]
     for control in map(Control.of, check.params["controls"] if ctx.profile.category == "backend" else []):
         if not any(control.when.search(t) for t in code.values()):

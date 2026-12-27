@@ -12,6 +12,12 @@ ast_checks:
     check: "security_controls"
     description: "No defect that is wrong wherever it stands; a server has authentication and input validation"
     params:
+      # Addresses that only name a format or a vocabulary. Nothing connects to them, so they are blanked
+      # before the search. The rest of the file, an <!ENTITY> inside a DOCTYPE included, is searched.
+      identifiers:
+        - '<!DOCTYPE\b[^\[>]*'
+        - '(?<=\s)xmlns(?::[\w.-]+)?=(?:"[^"]*"|''[^'']*'')'
+        - '(?<=\s)[\w.-]+:(?:schemaLocation|noNamespaceSchemaLocation)=(?:"[^"]*"|''[^'']*'')'
       # One match fails a critical rule, so a pattern belongs here only if the text alone settles it.
       # `unless` / `only_with`: the same file must not / must also match this.
       defects:
@@ -39,7 +45,8 @@ ast_checks:
           # Loopback, single-word (container) hosts, reserved test names, XML namespaces, bare prefixes
           # ("http://" in a comparison) and hosts filled in at run time are not reported.
           patterns:
-            - '["''`]http://(?!127\.|0\.0\.0\.0|10\.0\.2\.2\b|10\.0\.3\.2\b|localhost\b|(?:www\.)?w3\.org|schemas?\.|(?:www\.)?apache\.org/licenses|purl\.org|ns\.adobe\.com|(?:[\w-]+\.)*example\.(?:com|org|net)\b)(?:[\w-]+\.)+(?!(?:local|internal|localhost|test|example|invalid|svc)\b)\w+'
+            # quoted, or the text of a plist <string> / Android string resource
+            - '(?:["''`]|<(?:string|item)\b[^>]*>\s*)http://(?!127\.|0\.0\.0\.0|10\.0\.2\.2\b|10\.0\.3\.2\b|localhost\b|(?:www\.)?w3\.org|schemas?\.|(?:www\.)?apache\.org/licenses|purl\.org|ns\.adobe\.com|(?:[\w-]+\.)*example\.(?:com|org|net)\b)(?:[\w-]+\.)+(?!(?:local|internal|localhost|test|example|invalid|svc)\b)\w+'
         - what: "Clear-text traffic allowed for the whole app"
           fix: "Remove usesCleartextTraffic / NSAllowsArbitraryLoads / cleartextTrafficPermitted from the base config."
           files: '\.(?:xml|plist)$'
