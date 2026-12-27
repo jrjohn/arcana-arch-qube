@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/jrjohn/arcana-arch-qube/compare/v0.8.0...v0.8.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* ignore addresses that only name a format, and count only effects the view can receive ([#58](https://github.com/jrjohn/arcana-arch-qube/issues/58)) ([2e5435a](https://github.com/jrjohn/arcana-arch-qube/commit/2e5435a495da17c9271638807d229faad31b3d85))
+
 ## [0.8.0](https://github.com/jrjohn/arcana-arch-qube/compare/v0.7.7...v0.8.0) (2026-12-27)
 
 
