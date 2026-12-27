@@ -56,7 +56,8 @@ class QualityGateServiceImpl(QualityGateService):
                                       plan.request.project_root, plan.request.junit)
         results, stats = self._add_ai_findings(plan, scan.results)
         report = self._scoring.build_report(results, plan.request.framework, str(plan.source_root),
-                                            scan.files_scanned, plan.request.threshold)
+                                            scan.files_scanned, plan.request.threshold,
+                                            plan.request.fail_on_not_evaluated)
         report.import_parsers = scan.import_parsers
         return ScanOutcome(to_report_dto(report), stats)
 

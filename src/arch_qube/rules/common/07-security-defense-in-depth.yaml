@@ -7,6 +7,90 @@ category: common
 severity: critical
 weight: 5
 
+ast_checks:
+  - type: content
+    check: "security_controls"
+    description: "No defect that is wrong wherever it stands; a server has authentication and input validation"
+    params:
+      # One match fails a critical rule, so a pattern belongs here only if the text alone settles it.
+      # `unless` / `only_with`: the same file must not / must also match this.
+      defects:
+        - what: "TLS certificate verification switched off"
+          fix: "Verify the server certificate; for a private CA, add that CA to the trust store."
+          patterns:
+            - 'danger_accept_invalid_(?:certs|hostnames)\(\s*true'
+            - '\bverify\s*=\s*False\b|\b_create_unverified_context\b|\bcheck_hostname\s*=\s*False\b|\bssl\.CERT_NONE\b'
+            - '\bInsecureSkipVerify\s*:\s*true\b'
+            - '\brejectUnauthorized\s*:\s*false\b|NODE_TLS_REJECT_UNAUTHORIZED[''"\]]*\s*=\s*[''"]?0'
+            - '\bvoid\s+checkServerTrusted\([^)]*\)\s*(?:throws\s+[\w.,\s]+)?\{\s*\}'
+            - '\bfun\s+checkServerTrusted\([^)]*\)\s*(?:\{\s*\}|=\s*Unit\b)'
+            - '(?i:hostnameVerifier)\s*\(?\s*\{?\s*\(?\s*\w+\s*,\s*\w+\s*\)?\s*->\s*true\b'
+            - '\b(?:ALLOW_ALL_HOSTNAME_VERIFIER|NoopHostnameVerifier\.INSTANCE|DangerousAcceptAnyServerCertificateValidator)\b'
+            - '\bServerCertificate(?:Custom)?ValidationCallback\s*\+?=\s*(?:delegate\s*\{\s*return\s+true|\([^)]*\)\s*=>\s*true\b)'
+            - '\bmbedtls_ssl_conf_authmode\([^,]+,\s*MBEDTLS_SSL_VERIFY_NONE'
+            - '\.skip_cert_common_name_check\s*=\s*true\b'
+        - what: "Server trust accepted without evaluating it"
+          fix: "Call SecTrustEvaluateWithError before using the credential."
+          files: '\.swift$'
+          patterns: ['\bURLCredential\(\s*trust:']
+          unless: 'SecTrustEvaluate'
+        - what: "Clear-text http:// address of another host"
+          fix: "Use https://."
+          # Loopback, single-word (container) hosts, reserved test names, XML namespaces, bare prefixes
+          # ("http://" in a comparison) and hosts filled in at run time are not reported.
+          patterns:
+            - '["''`]http://(?!127\.|0\.0\.0\.0|10\.0\.2\.2\b|10\.0\.3\.2\b|localhost\b|(?:www\.)?w3\.org|schemas?\.|(?:www\.)?apache\.org/licenses|purl\.org|ns\.adobe\.com|(?:[\w-]+\.)*example\.(?:com|org|net)\b)(?:[\w-]+\.)+(?!(?:local|internal|localhost|test|example|invalid|svc)\b)\w+'
+        - what: "Clear-text traffic allowed for the whole app"
+          fix: "Remove usesCleartextTraffic / NSAllowsArbitraryLoads / cleartextTrafficPermitted from the base config."
+          files: '\.(?:xml|plist)$'
+          patterns:
+            - 'android:usesCleartextTraffic\s*=\s*"true"'
+            - '<base-config[^>]*cleartextTrafficPermitted\s*=\s*"true"'
+            - '<key>NSAllowsArbitraryLoads</key>\s*<true\s*/>'
+        - what: "HTML inserted without sanitising it"
+          fix: "Sanitise the value (DOMPurify, a SanitizationService) or bind it as text."
+          files: '\.(?:tsx?|jsx?|vue)$'
+          patterns:
+            - '\bbypassSecurityTrust(?:Html|Script|Style|Url|ResourceUrl)\('
+            - '\bdangerouslySetInnerHTML\s*='
+            - '\bv-html\s*='
+            - '\.innerHTML\s*=(?!=)\s*(?![''"`]{2})'
+          unless: 'sanitiz|DOMPurify'
+        - what: "CSRF protection disabled for a session-based API"
+          fix: "Keep CSRF protection, or make the API stateless (SessionCreationPolicy.STATELESS)."
+          files: '\.(?:java|kt)$'
+          patterns: ['\bcsrf\s*\([^;]*?disable|\bcsrf\s*\{\s*(?:it\.)?disable\(']
+          unless: 'STATELESS|oauth2ResourceServer'
+        - what: "CORS allows every origin together with credentials"
+          fix: "List the allowed origins, or do not allow credentials."
+          patterns:
+            - '\bsetAllowedOriginPatterns\([^;]*"\*"'
+            - '\ballow_origins\s*=\s*\[\s*[''"]\*|\borigins[''"]?\s*[:=]\s*\[?\s*[''"]\*'
+            - '\bAllow(?:ed)?Origins\s*:\s*\[\]string\{\s*"\*"'
+          only_with: 'setAllowCredentials\(\s*true|(?:allow|supports)_credentials\s*=\s*True|AllowCredentials\s*:\s*true'
+        - what: "Password hashed with MD5 or SHA-1"
+          fix: "Use Argon2, bcrypt or PBKDF2."
+          ignore_case: true
+          patterns:
+            - '\b(?:md5|sha-?1)\b[^\n;]{0,60}\b\w*(?:password|passwd|pwd)'
+            - '\b\w*(?:password|passwd|pwd)\w*\b[^\n;]{0,40}\b(?:md5|sha-?1)\b'
+      # Backends only: `when` some file matches, the project must match one of `patterns` somewhere.
+      controls:
+        - what: "No authentication mechanism anywhere in a server with HTTP endpoints"
+          fix: "Authenticate requests (JWT, session, API key, mTLS) before they reach a handler."
+          when: &endpoints ['@(?:Rest)?Controller\b', '\bRouter::new\(\)', '\bHttpServer::new\(', '^\s*@\w+\.(?:route|get|post|put|delete)\(', '\bBlueprint\(', '\bFastAPI\(', '\bexpress\(\)', '\bRouter\(\)', '\bfastify\(', '\bgin\.(?:New|Default|RouterGroup)\b', '\bhttp\.HandleFunc\(', '\becho\.New\(']
+          patterns: ['\bauthoriz', '\bauthenticat', '\bbearer\b', 'jwt', 'oauth', 'api[-_]?key', '\bSecurityFilterChain\b', 'login_required', 'token_required', '\bpassport\b', '\bmtls\b|client_auth|ClientCertVerifier']
+        - what: "No input validation anywhere in a server that reads request bodies"
+          fix: "Validate request DTOs at the boundary (@Valid, validator, a schema)."
+          when: ['@RequestBody\b', '\bJson\(\w+\)\s*:\s*Json<', '\brequest\.(?:get_json\(|json\b)', '\breq\.body\b', '\b(?:Should)?Bind(?:JSON)?\(', '\bjson\.NewDecoder\(\w+\.Body']
+          patterns: ['@Valid\b', '@Validated\b', '\bvalidat', '\bsanitiz', '\bzod\b', '\bjoi\b', '\bpydantic\b', '\bBaseModel\b', '\bmarshmallow\b', 'binding:"', '\bcheck_\w+\(']
+      not_checked:
+        - "whether every endpoint enforces authentication and authorisation (only that a mechanism exists)"
+        - "whether validation is complete, and SQL or command injection"
+        - "authentication and input sanitisation inside client apps"
+        - "TLS terminated by a proxy, plaintext gRPC inside a cluster, addresses in configuration files"
+        - "hard-coded secrets, dependency vulnerabilities, cryptographic design (safe-qube)"
+
 ai_checks:
   - type: semantic_review
     prompt_template: |

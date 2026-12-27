@@ -56,8 +56,13 @@ class RuleResult:
     evaluated: bool = True
     # check names declared in the rule YAML that this scanner has no implementation for
     unimplemented_checks: list[str] = field(default_factory=list)
-    # True when every implemented check declined because it cannot apply here (no modules, ...)
+    # True only when the checks PROVED there is nothing here for the rule to judge (no screens, no
+    # modules, ...). "Looked and found no file to read" is not that: it stays plain not evaluated.
     not_applicable: bool = False
+    # why the rule was not evaluated, or the evidence that it does not apply
+    reason: str = ""
+    # what a partial check did and did not look at; printed with the rule even when it passes
+    notes: list[str] = field(default_factory=list)
     # "percentage" or "boolean" (all or nothing) — from the rule; every rescoring must honour it
     scoring_method: str = "percentage"
     # files (relative paths, or "." for the project as a whole) the rule's checks actually judged:
@@ -117,6 +122,8 @@ class ScanReport:
     rule_results: list[RuleResult] = field(default_factory=list)
     # {ext: {"mode": "tree-sitter (...)" | "regex fallback (...)", "files": {...}}}
     import_parsers: dict = field(default_factory=dict)
+    # --fail-on-not-evaluated: a rule nothing could judge fails the gate
+    fail_on_not_evaluated: bool = False
 
     @property
     def evaluated_results(self) -> list[RuleResult]:
@@ -124,7 +131,11 @@ class ScanReport:
 
     @property
     def not_evaluated(self) -> list[RuleResult]:
-        return [r for r in self.rule_results if not r.evaluated]
+        return [r for r in self.rule_results if not r.evaluated and not r.not_applicable]
+
+    @property
+    def not_applicable(self) -> list[RuleResult]:
+        return [r for r in self.rule_results if not r.evaluated and r.not_applicable]
 
     @property
     def critical_violations(self) -> int:

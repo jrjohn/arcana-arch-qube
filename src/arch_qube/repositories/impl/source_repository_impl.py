@@ -100,6 +100,11 @@ class SourceRepositoryImpl(SourceRepository):
             if not any(p in SKIP_DIRS for p in parts):
                 yield "/".join(parts)
 
+    def project_files(self, root: Path) -> Iterator[str]:
+        for d, _subdirs, names in self._files.walk(root, _project_dir):
+            for name in names:
+                yield (d / name).relative_to(root).as_posix()
+
     def index(self, root: Path) -> SourceIndex:
         idx = SourceIndex()
         for d, _subdirs, names in self._files.walk(root, _project_dir):

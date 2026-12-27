@@ -9,6 +9,7 @@ from arch_qube.controllers.ci_summary import format_ci_failure
 from arch_qube.domain.claims import CLAIMS_FILE, NOT_CHECKED_BANNER
 from arch_qube.dto.report_dto import ReportDto, RuleResultDto
 from arch_qube.dto.scan_dto import AiStats, ProjectLayers, ScanOutcome, ScanPlan
+from arch_qube.mappers.reports.unjudged import unjudged_headline, why_not_judged
 
 console = Console()
 
@@ -52,19 +53,21 @@ def _print_table(report: ReportDto) -> None:
     table.add_column("Severity", justify="center")
     table.add_column("Compliance", justify="right")
     table.add_column("Status", justify="center")
-    for r in sorted(report.rules, key=lambda x: (not x.evaluated, x.compliance)):
+    for r in sorted(report.rules, key=lambda x: (not x.evaluated, x.not_applicable, x.compliance)):
         table.add_row(*_table_row(r))
     console.print(table)
-    if report.not_evaluated:
-        console.print(f"[yellow]{len(report.not_evaluated)} rule(s) not evaluated[/yellow] "
-                      "(no implemented check ran; excluded from the score)")
+    for r in report.not_evaluated + report.not_applicable:
+        console.print(f"{r.rule_id}: {why_not_judged(r)}", style="yellow" if not r.not_applicable else "dim",
+                      markup=False)
 
 
 def _table_row(r: RuleResultDto) -> tuple[str, str, str, str]:
     color = _SEVERITY_COLORS.get(r.severity, "white")
     severity = f"[{color}]{r.severity}[/{color}]"
+    if r.not_applicable:
+        return r.rule_name, severity, "—", "[dim]N/A[/dim]"
     if not r.evaluated:
-        return r.rule_name, severity, "—", "[dim]NOT EVALUATED[/dim]"
+        return r.rule_name, severity, "—", "[yellow bold]NOT EVALUATED[/yellow bold]"
     status = "[green]PASS[/green]" if r.passed else "[red]FAIL[/red]"
     return r.rule_name, severity, f"{r.compliance:.0f}%", status
 
@@ -87,6 +90,14 @@ def print_claims_banner(report: ReportDto) -> None:
         click.echo(f"!!! {NOT_CHECKED_BANNER}: no {CLAIMS_FILE}. Nothing verifies that the "
                    "README's features are implemented, wired and tested. "
                    "A missing claims file fails the build (docs/readme-claims.md).", err=True)
+
+
+def print_unjudged(report: ReportDto) -> None:
+    """A green run with rules nobody judged must not look like a clean one, so this goes to stderr even
+    in --ci mode, where a pass prints nothing on stdout."""
+    if report.not_evaluated:
+        click.echo(f"!!! arch-qube: {unjudged_headline(report)}. Nothing judged these: not a pass "
+                   "(see the report; --fail-on-not-evaluated makes it fail).", err=True)
 
 
 def print_verdict(report: ReportDto, ci: bool, ci_max_locations: int) -> None:

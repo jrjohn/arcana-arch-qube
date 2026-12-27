@@ -8,6 +8,49 @@ severity: major
 weight: 3
 applies_to: [springboot, python, go, rust, nodejs]
 
+ast_checks:
+  - type: content
+    check: "handler_contracts"
+    description: "Handler signatures and request bodies name DTOs, never an Entity"
+    params:
+      # Regexes with a group `c`: the part of the source that is the handler's contract with its caller.
+      contracts:
+        .java:
+          - '^[ \t]*public\s+(?P<c>(?!class\b|record\b|interface\b|enum\b|static\b)[\w<>\[\],.? \t]+\s\w+\s*\([^{};]*\))\s*(?:throws[^{;]*)?\{'
+        .kt:
+          - '@(?:Get|Post|Put|Patch|Delete|Request)Mapping\b[^\n]*\n(?:\s*@[^\n]*\n)*\s*(?:suspend\s+)?fun\s+(?P<c>\w+\s*\([^{}]*?\)\s*(?::\s*[\w<>?,. ]+)?)\s*[{=]'
+        .rs:
+          - '^[ \t]*(?:pub(?:\([^)]*\))?\s+)?async\s+fn\s+(?P<c>\w+[^{;]*)'
+        .go:
+          - '^func\s+\([^)]*\)\s+[A-Z]\w*(?P<c>\([^{]*)\{'
+          - '\bvar\s+(?P<v>\w+)\s+(?P<c>[\w.*\[\]]+)(?:(?!\nfunc)[\s\S])*?(?:Bind\w*|Decode|Unmarshal)\([^)\n]*&(?P=v)\b'
+          - '\.JSON\((?P<c>[^\n]*)'
+        .ts: &script_contracts
+          - '@Body\([^)]*\)\s*\w+\s*:\s*(?P<c>[\w<>\[\], ]+)'
+          - '@(?:Get|Post|Put|Patch|Delete)\([^)]*\)\s*(?:@[^\n]*\s*)*(?:public\s+)?(?:async\s+)?\w+\s*\([^{]*\)\s*:\s*(?P<c>[^{]+)\{'
+          - '\b(?:req|request)\.body\s+as\s+(?P<c>\w+)'
+          - ':\s*(?P<c>\w+)\s*=\s*(?:req|request)\.body\b'
+          - '\bResponse<(?P<c>[^>\n]+)>'
+          - '\.json\((?P<c>[^;\n]*\bas\s+\w+)'
+          - '\bvalidate\w*\((?P<c>\w+)\)'
+          - '\b(?P<c>\w+)\.(?:safeParse|parse|validate)\('
+          - '\b(?:req|request)\.(?P<c>body)\b'
+        .js: *script_contracts
+        .py:
+          - '^\s*@\w+\.(?:route|get|post|put|patch|delete)\((?P<c>(?:(?!\n\s*(?:async\s+)?def\b)[\s\S])*?\n\s*(?:async\s+)?def\s+\w+\s*\([^)]*\)\s*(?:->\s*[^:\n]+)?):'
+          - '\bjsonify\((?P<c>\w+\.__dict__)\)'
+      # The caller's identity is not part of the body; proto types are generated DTOs.
+      not_contract: '@(?:AuthenticationPrincipal|CurrentUser)\b(?:\([^)]*\))?\s*(?:final\s+)?\w+\s+\w+|\b(?:pb|proto)\w*(?:::|\.)\w+(?:::\w+)*'
+      entity_token:
+        default: '(?<![\w.])(?P<name>NAMES)\b'
+        # packages qualify names in Go: response.User is a DTO, entity.User is not
+        .go: '\b(?:entity|entities|model|models)\.(?P<name>NAMES)\b'
+      dto_token: '\w{2,}(?:Dto|DTO|Request|Response|Command|Schema|Input|Output|View|Payload|Info)s?\b|\b(?:dto|request|requests|response|responses|schemas?|pb|proto)(?:\.|::)\w+|ResponseEntity<\s*(?:Void|String|Map)\b'
+      # names in an entity package that are not entities
+      not_entity: '(?:Dto|DTO|Request|Response|Command|Query|Schema|Input|Output|Exception|Error|Status|Role|Type|Kind|Id|Mapper|Repository|Service|Builder|Props|Params|Filter)$'
+      persistence_markers: ['@Entity\b', '@Table\b', '@Document\b', '\bdb\.Model\b', '\bdeclarative_base\b', '\(Base\)', '\bSQLModel\b', '\bmapped_column\b', '\bColumn\(', '\bmodels\.Model\b', '\bmongoose\b', '\bsequelize\b', '\bgorm:"']
+      web_frameworks: &web ['^[^"\n]*\b(?:axum|actix_web|tonic)\b', '\bspringframework\.(?:web|graphql)\b', '\bio\.grpc\b', '\bjakarta\.ws\.rs\b', '^\s*(?:from|import)\s+(?:flask|fastapi|django|starlette|aiohttp|tornado|grpc)\b', '[''"](?:express|fastify|koa|@nestjs/common|@grpc/grpc-js)[''"]', '"net/http"', '\bgin-gonic\b', '\blabstack/echo\b', '\bgo-chi\b', '\bgofiber\b', '\bgoogle\.golang\.org/grpc\b']
+
 ai_checks:
   - type: semantic_review
     prompt_template: |

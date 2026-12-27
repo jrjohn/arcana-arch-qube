@@ -6,6 +6,24 @@ category: client
 severity: major
 weight: 3
 
+ast_checks:
+  - type: content
+    check: "offline_support"
+    description: "Offline queue, network state, sync on reconnect and local persistence exist and are in use"
+    params:
+      # A part is present when ONE file in use matches ALL of its patterns.
+      parts:
+        "queue of changes made offline":
+          - '(?i)pending_?(?:change|operation|action|mutation|sync|upload|write)|(?:sync|offline|change|write)_?queue|\boutbox|queue_?(?:for_?sync|pending|change)|\bUserChange|\w+ChangeDao\b'
+        "network state detection":
+          - '\bConnectivityManager\b|\bNWPathMonitor\b|\bNetworkReachabilityManager\b|\bnavigator\.onLine\b|\bNetworkInterface\b|\bNetworkAvailability|\bNetworkInformation\b|@kit\.NetworkKit|@ohos\.net\.connection|addEventListener\(\s*[''"]online|\bTcpStream::connect_timeout\b'
+        "sync when the network returns":
+          - '(?i)\bNetworkMonitor\b|network_?status|network_?monitor|\bis_?online\b|\bis_?connected\b|[''"]online[''"]|NetworkType\.CONNECTED|onAvailable|pathUpdateHandler|NetworkAvailabilityChanged'
+          - '(?i)\bsubscribe\b|\.sink\b|\.collect\w*|addEventListener|\bcallback|\bobserve|\beffect\(|\bwatch\(|\.on\(|onAvailable|pathUpdateHandler|setRequiredNetworkType|\+='
+          - '(?i)\b\w*(?:sync|flush|drain|replay)\w*\s*[<(]'
+        "local persistence":
+          - '@Dao\b|\bRoomDatabase\b|\bRoom\.databaseBuilder|\bSQLite\w*|\brusqlite\b|\bsqlx\b|\bRealm\b|\bGRDB\b|\bModelContext\b|\bModelContainer\b|\bNSManagedObjectContext\b|\bNSPersistentContainer\b|\bDbContext\b|\bindexedDB\b|\bIDBDatabase\b|\bIDBPDatabase\b|\bDexie\b|\brelationalStore\b|\bRdbStore\b'
+
 ai_checks:
   - type: semantic_review
     prompt_template: |

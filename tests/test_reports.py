@@ -42,7 +42,8 @@ def test_json_report(published):
     assert broken["violations"] == [{"file": "a.go", "line": 0, "message": "bad <import>",
                                      "suggestion": "fix it", "check_type": "ast"}]
     assert next(r for r in data["rules"] if r["id"] == "typo")["compliance"] is None
-    assert data["summary"]["critical_violations"] == 1 and data["summary"]["rules_not_evaluated"] == 3
+    assert data["summary"]["critical_violations"] == 1 and data["summary"]["rules_not_evaluated"] == 2
+    assert data["summary"]["rules_not_applicable"] == 1 and data["summary"]["not_applicable"] == ["elsewhere"]
 
 
 def test_markdown_report(published):

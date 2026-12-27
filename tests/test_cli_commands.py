@@ -22,7 +22,7 @@ def _run(*args):
 def test_scan_writes_every_requested_format(tmp_path):
     r = _run("scan", GOOD, "-f", "angular", "--no-ai", "-o", tmp_path, "--format", "json, markdown,sonar,junit,badge")
     assert r.exit_code == 0, r.output
-    assert "PASS — 100.0/100 (A+)" in r.stdout and "NOT EVALUATED" in r.stdout
+    assert "PASS — 100.0/100 (A+)" in r.stdout and "N/A" in r.stdout and "NOT EVALUATED" not in r.output
     assert {p.name for p in tmp_path.iterdir()} == {
         "arch-qube.json", "arch-qube.md", "arch-qube-sonar.json", "arch-qube-junit.xml", "arch-qube-badge.md"}
 

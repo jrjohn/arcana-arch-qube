@@ -27,6 +27,8 @@ class RuleResultDto:
     files_checked: int
     unimplemented_checks: list[str]
     not_applicable: bool
+    reason: str
+    notes: list[str]
     violations: list[ViolationDto]
 
 
@@ -47,6 +49,7 @@ class ReportDto:
     # {ext: {"mode": "tree-sitter (...)" | "regex fallback (...)", "files": {...}}}
     import_parsers: dict[str, dict[str, Any]]
     claims_file_missing: bool  # nothing verified the README
+    fail_on_not_evaluated: bool = False
 
     @property
     def evaluated(self) -> list[RuleResultDto]:
@@ -54,4 +57,10 @@ class ReportDto:
 
     @property
     def not_evaluated(self) -> list[RuleResultDto]:
-        return [r for r in self.rules if not r.evaluated]
+        """Rules nobody judged although they may apply: a gap in the verdict."""
+        return [r for r in self.rules if not r.evaluated and not r.not_applicable]
+
+    @property
+    def not_applicable(self) -> list[RuleResultDto]:
+        """Rules with proof that the project holds nothing for them to judge."""
+        return [r for r in self.rules if not r.evaluated and r.not_applicable]

@@ -9,7 +9,7 @@ from arch_qube.domain.rule import PROJECT, AstCheck, Rule, RuleResult, Violation
 from arch_qube.repositories.source_repository import SourceRepository
 from arch_qube.services.check_provider import CheckProvider
 from arch_qube.services.import_graph_service import ImportGraphService
-from arch_qube.services.scan_context import Check, ScanContext
+from arch_qube.services.scan_context import Check, Declined, Judged, ScanContext
 from arch_qube.services.static_scan_service import StaticScan, StaticScanService
 
 
@@ -19,7 +19,8 @@ class _Findings:
     violations: list[Violation] = field(default_factory=list)
     scope: set[str] = field(default_factory=set)  # files judged
     ran: bool = False
-    declined: bool = False  # a check had nothing to look at here
+    declined: list[Declined] = field(default_factory=list)  # checks that gave no verdict
+    notes: list[str] = field(default_factory=list)
     unimplemented: list[str] = field(default_factory=list)
 
     def unique_violations(self) -> list[Violation]:
@@ -73,18 +74,21 @@ def _run(implementation: Check, ctx: ScanContext, check: AstCheck, unlayered: bo
     if unlayered and implementation.when_unlayered:
         implementation = implementation.when_unlayered
     elif unlayered and implementation.needs_layers:
-        found.declined = True
+        found.declined.append(Declined("the project has no recognisable layers"))
         return
-    violations = implementation.run(ctx, check)
-    scope = implementation.scope(ctx, check) if violations is not None else set()
-    if violations is None or not (violations or scope):
-        # It cannot apply to this project (e.g. no modules), or it ran over zero files: no evidence
-        # either way (2026-12-09: the latter used to be 100%).
-        found.declined = True
-        return
-    found.violations.extend(violations)
-    found.scope |= scope
-    found.ran = True
+    verdict = implementation.run(ctx, check)
+    if isinstance(verdict, list):
+        verdict = Judged(verdict, implementation.scope(ctx, check))
+    if isinstance(verdict, Judged) and not (verdict.violations or verdict.scope):
+        # It ran over zero files: no evidence either way (until 2026-12-09 this was 100%).
+        verdict = implementation.if_empty(ctx, check) if implementation.if_empty else None
+    if isinstance(verdict, Judged):
+        found.violations.extend(verdict.violations)
+        found.scope |= verdict.scope
+        found.notes.extend(verdict.notes)
+        found.ran = True
+    else:
+        found.declined.append(verdict or Declined("the check found no file to look at"))
 
 
 def _report_unlayered(ctx: ScanContext, found: _Findings) -> None:
@@ -104,6 +108,8 @@ def _to_result(rule: Rule, found: _Findings, forced_zero: bool) -> RuleResult:
     compliance = compute_compliance(rule.scoring_method, violations, found.scope) if found.ran else None
     if forced_zero:
         compliance = 0.0
+    not_applicable = (not found.ran and not found.unimplemented and bool(found.declined)
+                      and all(d.not_applicable for d in found.declined))
     return RuleResult(
         rule_id=rule.id,
         rule_name=rule.name,
@@ -115,7 +121,9 @@ def _to_result(rule: Rule, found: _Findings, forced_zero: bool) -> RuleResult:
         files_checked=len(denominator(violations, found.scope)),
         evaluated=compliance is not None,
         unimplemented_checks=found.unimplemented,
-        not_applicable=not found.ran and found.declined,
+        not_applicable=not_applicable,
+        reason="" if found.ran else "; ".join(dict.fromkeys(d.reason for d in found.declined)),
+        notes=found.notes,
         scoring_method=rule.scoring_method,
         scope=found.scope,
         forced_zero=forced_zero,

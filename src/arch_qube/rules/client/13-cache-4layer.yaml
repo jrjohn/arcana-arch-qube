@@ -6,6 +6,25 @@ category: client
 severity: major
 weight: 3
 
+ast_checks:
+  - type: content
+    check: "cache_tiers"
+    description: "Every tier is reachable from a repository that reads from a server"
+    params:
+      tiers:
+        "memory cache":
+          - '\b(?:[iI]n)?_?[mM]emory_?[cC]ache|\bMemoryCache|\bNSCache\b|\bIMemoryCache\b|\bObservableCache\b'
+          # a plain field that keeps the last result: `cache = mutableMapOf()`, `var userCache: X? = null`
+          - '(?i)\b(?!\w*lru)\w*cache\w*\s*(?::[^=\n]+)?=\s*(?:new\s+Map\b|mutableMapOf|HashMap|ConcurrentHashMap|MutableStateFlow|signal\s*[<(]|new\s+(?:Concurrent)?Dictionary|\[:\]|nil\b|null\b)'
+        "LRU cache":
+          - '(?i)lru_?cache|\blru\b'
+        "local database": &local_db
+          - '@Dao\b|\bRoomDatabase\b|\bRoom\.databaseBuilder|\bSQLite\w*|\brusqlite\b|\bsqlx\b|\bRealm\b|\bGRDB\b'
+          - '\bModelContext\b|\bModelContainer\b|\bNSManagedObjectContext\b|\bNSPersistentContainer\b|\bDbContext\b'
+          - '\bindexedDB\b|\bIDBDatabase\b|\bIDBPDatabase\b|\bDexie\b|\brelationalStore\b|\bRdbStore\b'
+        "API call":
+          - '(?s).'   # why_not_judged already established a server read reachable from a repository
+
 ai_checks:
   - type: semantic_review
     prompt_template: |

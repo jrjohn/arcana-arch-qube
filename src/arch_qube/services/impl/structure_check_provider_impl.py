@@ -2,12 +2,13 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from arch_qube.core.source_sets import SKIP_DIRS, is_test_path
+from arch_qube.core.source_sets import is_test_path
 from arch_qube.domain.rule import PROJECT, AstCheck, Violation
 from arch_qube.services.check_provider import CheckProvider
 from arch_qube.services.checks.impl_names import breaks_impl_naming, is_impl_file_name
 from arch_qube.services.checks.view_files import NAV_FILE
-from arch_qube.services.scan_context import Check, ScanContext
+from arch_qube.services.evidence.screens import has_ui_type
+from arch_qube.services.scan_context import Check, Declined, ScanContext
 
 _TEST_DIR_NAMES = {"test", "tests", "__tests__", "spec", "specs", "androidtest", "unittest",
                    "integrationtest", "testing"}
@@ -26,7 +27,7 @@ class StructureCheckProviderImpl(CheckProvider):
             "impl_in_subdir": Check(
                 _impl_in_subdir, lambda c, _: c.where(lambda f: not c.profile.is_wiring_file(f)),
                 needs_layers=True),
-            "impl_naming_convention": Check(_impl_naming, lambda c, _: c.where(_in_impl)),
+            "impl_naming_convention": Check(_impl_naming, lambda c, _: c.where(_in_impl), if_empty=_no_implementations),
             "layer_dirs_exist": Check(_layer_dirs_exist),
             "test_dir_exists": Check(_test_dir_exists),
             "navgraph_exists": Check(_navgraph_exists),
@@ -54,6 +55,14 @@ def _impl_naming(ctx: ScanContext, _check: AstCheck) -> list[Violation]:
     return [Violation(f, 1, f"File in impl/ directory but name '{Path(f).stem}' doesn't end with 'Impl'",
                       f"Rename to '{Path(f).stem}Impl{Path(f).suffix}' or move out of impl/")
             for f in ctx.files if _in_impl(f) and breaks_impl_naming(Path(f).stem)]
+
+
+def _no_implementations(ctx: ScanContext, _check: AstCheck) -> Declined | None:
+    named = next((f for f in ctx.files if is_impl_file_name(Path(f).stem)), None)
+    if named:
+        return Declined(f"implementations exist ({named}) but none in an impl/ directory")
+    return Declined(f"none of the {len(ctx.files)} source files is in an impl/ directory or named *Impl",
+                    not_applicable=bool(ctx.files))
 
 
 # ---------- 16 controller-service-repo-dao: every layer has a directory ----------
@@ -91,11 +100,11 @@ def _is_test_evidence(ctx: ScanContext, rel: str) -> bool:
 
 # ---------- 14 navgraph-typesafe: a navigation graph / route table exists ----------
 
-def _navgraph_exists(ctx: ScanContext, _check: AstCheck) -> list[Violation] | None:
+def _navgraph_exists(ctx: ScanContext, _check: AstCheck) -> list[Violation] | Declined:
     # A headless core library (no View / Activity anywhere) has no screens to navigate between:
     # not applicable, rather than a violation. One UI type anywhere makes it an app again.
-    if not _has_ui(ctx):
-        return None
+    if not has_ui_type(ctx):
+        return Declined("no screens to navigate between: no source file declares a UI type", not_applicable=True)
     # the whole relative path counts: vue keeps its routes in src/router/index.ts
     if any(NAV_FILE.search(rel) and not is_test_path(rel) and ctx.sources.is_file(ctx.project_root, rel)
            for rel in ctx.sources.project_paths(ctx.project_root)):
@@ -103,12 +112,3 @@ def _navgraph_exists(ctx: ScanContext, _check: AstCheck) -> list[Violation] | No
     return [Violation(PROJECT, 0, "No navigation graph / route definition file found",
                       "Define routes in one typed NavGraph/route table instead of string literals.")]
 
-
-def _has_ui(ctx: ScanContext) -> bool:
-    """True when some non-test source file declares a View / Activity type (profile.ui_markers).
-    A profile without markers cannot tell, so it answers True: the project is judged as an app."""
-    markers = [re.compile(m, re.M) for m in ctx.profile.ui_markers]
-    if not markers:
-        return True
-    texts = (ctx.sources.read_text(ctx.source_root, f) for f in ctx.files if not is_test_path(f) and not SKIP_DIRS & set(Path(f).parts))
-    return any(m.search(text) for text in texts if text is not None for m in markers)

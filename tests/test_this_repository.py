@@ -34,8 +34,7 @@ def test_readme_counts_match_what_ships():
     rules = di.rule_repository.find_all()
     profiles = {p.stem for p in (ROOT / "src/arch_qube/profiles").glob("*.yaml")}
     assert f"{len(rules)} rules" in readme and f"{len(profiles)} framework profiles" in readme
-    ai_only = [r for r in rules if not r.ast_checks]
-    assert f"{len(ai_only)} of them can only be judged by the AI stage" in readme
+    assert all(r.ast_checks for r in rules) and "each with a static check" in readme
     rows = re.findall(r"^\| (\d+) \| .* \| (Critical|Major|Minor) \| (\d+) \|", readme, re.M)
     assert [int(n) for n, _, _ in rows] == list(range(1, len(rules) + 1))
     assert sorted((s.lower(), int(w)) for _, s, w in rows) == sorted((r.severity.value, r.weight) for r in rules)

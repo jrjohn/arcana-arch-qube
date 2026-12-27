@@ -146,7 +146,7 @@ def test_backend_rules_do_not_apply_and_unchecked_rules_are_not_evaluated(tmp_pa
     res = _scan(tmp_path)
     assert "controller-service-repo-dao" not in res and "controller-no-dao" not in res
     assert not res["module-boundary"].evaluated  # no modules declared: not a vacuous pass
-    assert not res["mvvm-ioe-structure"].evaluated  # no implemented check
+    assert not res["mvvm-ioe-models"].evaluated  # how these view models expose state is not recognised
 
 
 def test_without_a_nav_file_navgraph_fails(tmp_path):

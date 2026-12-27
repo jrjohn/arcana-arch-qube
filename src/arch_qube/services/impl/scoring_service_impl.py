@@ -17,13 +17,16 @@ class ScoringServiceImpl(ScoringService):
         return score, next((grade for floor, grade in _GRADES if score >= floor), "F")
 
     def build_report(self, results: list[RuleResult], framework: str, source_root: str,
-                     files_scanned: int, threshold: float) -> ScanReport:
+                     files_scanned: int, threshold: float, fail_on_not_evaluated: bool = False) -> ScanReport:
         score, grade = self.calculate_score(results)
         has_critical = any(r.severity == Severity.CRITICAL and r.evaluated and not r.passed for r in results)
-        return ScanReport(
+        report = ScanReport(
             framework=framework, source_root=source_root, files_scanned=files_scanned,
             total_score=score, grade=grade, passed=score >= threshold and not has_critical,
-            threshold=threshold, rule_results=results)
+            threshold=threshold, rule_results=results, fail_on_not_evaluated=fail_on_not_evaluated)
+        if fail_on_not_evaluated and report.not_evaluated:
+            report.passed = False
+        return report
 
     def merge_ai_results(self, results: list[RuleResult], ai_results: list[RuleResult]) -> list[RuleResult]:
         by_id = {r.rule_id: r for r in results}

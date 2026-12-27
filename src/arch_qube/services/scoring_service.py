@@ -14,8 +14,9 @@ class ScoringService(ABC):
 
     @abstractmethod
     def build_report(self, results: list[RuleResult], framework: str, source_root: str,
-                     files_scanned: int, threshold: float) -> ScanReport:
-        """Passes when the score reaches the threshold and no critical rule is violated."""
+                     files_scanned: int, threshold: float, fail_on_not_evaluated: bool = False) -> ScanReport:
+        """Passes when the score reaches the threshold and no critical rule is violated — and, with
+        fail_on_not_evaluated, when no rule was left unjudged (not applicable is fine)."""
 
     @abstractmethod
     def merge_ai_results(self, results: list[RuleResult], ai_results: list[RuleResult]) -> list[RuleResult]:

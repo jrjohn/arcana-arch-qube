@@ -5,17 +5,19 @@ from pathlib import Path
 from arch_qube.core.source_sets import is_test_path
 from arch_qube.domain.rule import AstCheck, Violation
 from arch_qube.services.check_provider import CheckProvider
-from arch_qube.services.checks.code_text import code_lines
+from arch_qube.services.checks.code_text import code_lines, uncommented
 from arch_qube.services.checks.data_access import DataAccessPatterns
 from arch_qube.services.checks.function_length import FunctionBody, functions
+from arch_qube.services.checks.handler_contracts import read_handlers
 from arch_qube.services.checks.http_handlers import axum_handlers
 from arch_qube.services.checks.logic_points import logic_points
 from arch_qube.services.checks.view_files import VIEWMODEL_FILE
-from arch_qube.services.scan_context import Check, ScanContext
+from arch_qube.services.evidence.entities import entity_names
+from arch_qube.services.scan_context import Check, Declined, Judged, ScanContext
 
 
 class ContentCheckProviderImpl(CheckProvider):
-    """Checks that read the code itself: rules 06, 16, 17, 19. Each is deliberately narrow: three of
+    """Checks that read the code itself: rules 06, 16, 17, 19, 20. Each is deliberately narrow: three of
     them guard critical rules, where one finding fails the whole gate, so a false positive turns a
     repo's CI red for no reason. When a heuristic cannot tell, it does not report."""
 
@@ -34,6 +36,7 @@ class ContentCheckProviderImpl(CheckProvider):
             "handlers_in_controller": Check(
                 _handlers_in_controller,
                 lambda c, _: c.where(lambda f: f.endswith(".rs") and not is_test_path(f))),
+            "handler_contracts": Check(_handler_contracts, needs_layers=True),
         }
 
 
@@ -130,3 +133,34 @@ def _handlers_in_controller(ctx: ScanContext, _check: AstCheck) -> list[Violatio
                                  f"未分層的 HTTP handler:{len(handlers)} 個({names})不在 controller 層",
                                  "把 handler 移到 controller 層,業務邏輯移到 service(trait + impl/)"))
     return out
+
+
+# ---------- 20 controller-uses-dto: handlers take and return DTOs, never an Entity ----------
+
+def _handler_contracts(ctx: ScanContext, check: AstCheck) -> Judged | Declined:
+    entities = entity_names(ctx, check.params)
+    controllers = ctx.content_files({"controller"}, skip_wiring=False)
+    handlers = {rel: h for rel, lines in ctx.code(controllers)
+                if (h := read_handlers(rel, lines, entities, check.params)).has_handler}
+    if not handlers:
+        return _no_handlers(ctx, check, controllers)
+    unknown = [rel for rel, h in handlers.items() if not h.exposed and not h.uses_dto]
+    note = (f"{len(unknown)} of {len(handlers)} handler file(s) not judged, their signatures name neither a DTO nor "
+            f"an Entity: {', '.join(unknown[:5])}" + (" …" if len(unknown) > 5 else ""))
+    if len(unknown) == len(handlers):
+        return Declined(note)
+    return Judged([Violation(rel, line, f"Handler exposes the Entity '{name}' in its contract",
+                             "Take and return a DTO; convert with a Mapper behind the controller.")
+                   for rel, h in handlers.items() for line, name in h.exposed],
+                  set(handlers) - set(unknown), [note] if unknown else [])
+
+
+def _no_handlers(ctx: ScanContext, check: AstCheck, controllers: list[str]) -> Declined:
+    web = re.compile("|".join(check.params["web_frameworks"]))
+    files = [f for f in ctx.files if not is_test_path(f)]
+    serving = next((rel for rel, lines in ctx.code(files) if web.search("\n".join(uncommented(rel, lines)))), None)
+    if serving:
+        return Declined(f"the project serves requests ({serving}) but no handler signature was recognised in "
+                        f"its {len(controllers)} controller file(s)")
+    return Declined(f"no request handlers: none of the {len(files)} source files uses a web or RPC framework",
+                    not_applicable=bool(files))

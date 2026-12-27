@@ -21,7 +21,7 @@ python -m pytest
 | You want | Do this | Never do this |
 |---|---|---|
 | A rule using an existing check | a YAML file in `src/arch_qube/rules/{common,client,backend}/` | code |
-| A new check | a `Check` in the `checks()` of one of the providers in `src/arch_qube/services/impl/*_check_provider_impl.py`, then a rule that names it | report nothing when the check cannot tell: return `None` (not applicable) |
+| A new check | a `Check` in the `checks()` of one of the providers in `src/arch_qube/services/impl/*_check_provider_impl.py`, then a rule that names it | never pass when the check cannot tell: return `Declined(reason)` (NOT EVALUATED). `not_applicable=True` only with evidence from the project's files, stated in the reason |
 | A pattern or word list a rule searches for | `params:` of the rule, or `src/arch_qube/config/check_defaults.yaml` when custom rule files must get it too | a constant in the scanner |
 | A framework | `src/arch_qube/profiles/<name>.yaml`, and the list in `controllers/init_controller.py` | framework names in Python checks |
 | A report format | `mappers/reports/<x>_report.py` with `render_<x>(ReportDto) -> str`, one line in `services/impl/report_service_impl.py` | formatting in a controller |
@@ -38,6 +38,7 @@ All paths are under `src/arch_qube/`.
 | Service | interface `services/<x>_service.py` (ABC); impl `services/impl/<x>_service_impl.py` | `quality_gate` (the whole scan), `static_scan` (runs rules), `import_graph`, `readme_claims`, `ai_review`, `scoring`, `report`, `profile`, `project_init` | repository interfaces, other service interfaces, dto, mappers, domain, core |
 | Checks | `services/check_provider.py` (ABC), `services/impl/*_check_provider_impl.py`; `services/scan_context.py` | one provider per kind of evidence: import graph, file structure, content | as services |
 | Analysis functions | `services/checks/`, `services/parsing/` | functions from text to findings or imports; they open no file | domain, core |
+| Evidence | `services/evidence/` | functions that look through the project for what a rule is about (view models, entities, screens, a client's repositories) or prove there is none | `scan_context`, analysis functions, domain, core |
 | Repository | interface `repositories/<x>_repository.py`; impl `repositories/impl/<x>_repository_impl.py` | rules, profiles, project sources, README claims, AI verdicts and their cache, reports, the project `init` sets up | DAO interfaces, mappers, domain, core |
 | DAO | interface `dao/<x>_dao.py`; impl `dao/impl/<x>_dao_impl.py` | the only code that opens files, parses YAML files, runs git or calls the Claude client | nothing above |
 | DTO | `dto/` | requests, plans, outcomes, the report in plain values | domain |

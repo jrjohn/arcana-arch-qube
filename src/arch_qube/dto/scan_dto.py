@@ -23,6 +23,7 @@ class ScanRequest:
     api_key: str | None = None
     ai_model: str | None = None
     junit: list[Path] | None = None
+    fail_on_not_evaluated: bool = False
 
 
 @dataclass(frozen=True)

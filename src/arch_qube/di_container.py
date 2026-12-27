@@ -31,6 +31,7 @@ from arch_qube.repositories.workspace_repository import WorkspaceRepository
 from arch_qube.services.ai_review_service import AiReviewService
 from arch_qube.services.import_graph_service import ImportGraphService
 from arch_qube.services.impl.ai_review_service_impl import AiReviewServiceImpl
+from arch_qube.services.impl.client_check_provider_impl import ClientCheckProviderImpl
 from arch_qube.services.impl.content_check_provider_impl import ContentCheckProviderImpl
 from arch_qube.services.impl.import_check_provider_impl import ImportCheckProviderImpl
 from arch_qube.services.impl.import_graph_service_impl import ImportGraphServiceImpl
@@ -41,6 +42,7 @@ from arch_qube.services.impl.readme_claims_service_impl import ReadmeClaimsServi
 from arch_qube.services.impl.report_service_impl import ReportServiceImpl
 from arch_qube.services.impl.scoring_service_impl import ScoringServiceImpl
 from arch_qube.services.impl.static_scan_service_impl import StaticScanServiceImpl
+from arch_qube.services.impl.security_check_provider_impl import SecurityCheckProviderImpl
 from arch_qube.services.impl.structure_check_provider_impl import StructureCheckProviderImpl
 from arch_qube.services.profile_service import ProfileService
 from arch_qube.services.project_init_service import ProjectInitService
@@ -122,7 +124,7 @@ class DIContainer:
     def static_scan_service(self) -> StaticScanService:
         return StaticScanServiceImpl(self.source_repository, self.import_graph_service, [
             ImportCheckProviderImpl(), StructureCheckProviderImpl(), ContentCheckProviderImpl(),
-            self.readme_claims_service])
+            ClientCheckProviderImpl(), SecurityCheckProviderImpl(), self.readme_claims_service])
 
     @cached_property
     def ai_review_service(self) -> AiReviewService:
