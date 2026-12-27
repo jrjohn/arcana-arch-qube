@@ -229,3 +229,21 @@ def test_firmware(tmp_path):
     assert state(res) == "n/a"
     res = judge(tmp_path, "mvvm-ioe-structure", "esp32", {"components/ui/HomeView.cpp": "int x;\n"})
     assert state(res) == "not evaluated"
+
+
+def test_a_toolkit_named_in_documentation_is_not_a_screen(tmp_path):
+    code = '"""Counts branches.\n\negui::Ui calls are display code.\n"""\n# and iced::widget too\nX = 1\n'
+    res = judge(tmp_path, "mvvm-ioe-structure", "python", {"app/services/a.py": code})
+    assert state(res) == "n/a"
+    # code after the docstring is still read
+    res = judge(tmp_path, "mvvm-ioe-structure", "python", {"app/services/a.py": code + "import tkinter\n"})
+    assert state(res) == "not evaluated"
+
+
+@pytest.mark.parametrize("state_code,missing", [
+    ("pub name: String", False), ("name: String", True)])
+def test_public_state_is_the_output_of_a_rust_view_model(tmp_path, state_code, missing):
+    code = ("pub enum Input { Load }\npub enum Effect { Back }\npub struct ViewModel {\n    " + state_code + ",\n}\n"
+            "impl ViewModel {\n    pub fn on(&mut self, i: Input) -> Vec<Effect> { vec![] }\n}\n")
+    res = judge(tmp_path, "mvvm-ioe-structure", "rust-desktop", {"crates/arcana-ui/src/pages/home/mod.rs": code})
+    assert bool(res.violations) is missing

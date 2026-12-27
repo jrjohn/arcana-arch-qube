@@ -17,7 +17,7 @@ viewmodel_segments: &screens
     - '\.component\.(?:ts|html)$'
     - '(?:^|/)AndroidManifest\.xml$'
   screen_code:
-    - '\b(?:egui|eframe|iced|slint|dioxus|leptos|yew|tauri)::'
+    - '^[^"\n]*\b(?:egui|eframe|iced|slint|dioxus|leptos|yew|tauri)::'
     - '\bjavax\.swing\b|\bjavafx\.|\bandroidx\.compose\b'
     - '^\s*(?:from|import)\s+(?:tkinter|PyQt\d|PySide\d|streamlit|wx)\b'
   view_paths:   # profiles without a view layer (firmware)
@@ -34,7 +34,7 @@ cache_tiers: &server_data
   <<: *screens
   network:
     - '\b(?:URLSession|HttpClient|HttpURLConnection|OkHttpClient|Retrofit|XMLHttpRequest|WebSocket|Alamofire|GrpcChannel|NWConnection|URLRequest)\b'
-    - '\baxios\b|\bfetch\(|\breqwest\b|\btonic::|\btokio_tungstenite\b|\bio\.ktor\.client\b|@kit\.NetworkKit|@ohos\.net\.http\b'
+    - '\baxios\b|(?<![.\w])(?<!fn )(?<!fun )(?<!func )(?<!def )fetch\(|\breqwest\b|\btonic::|\btokio_tungstenite\b|\bio\.ktor\.client\b|@kit\.NetworkKit|@ohos\.net\.http\b'
     - '\besp_http_client|\besp_mqtt|\bmqtt_|\besp_wifi_|\blwip'
     - '["''`](?:https?|wss?|mqtts?)://'
     - '\b(?:class|struct|interface|protocol|trait)\s+\w*(?:Remote|Api)(?:Dao|DataSource|Service|Client|Repository)?\b'

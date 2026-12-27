@@ -71,3 +71,32 @@ def test_who_has_no_server_data(tmp_path, rule):
     socket = {**calculator, "data/repository/CallRepository.kt": "class CallRepository(val s: WebSocket)\n"}
     assert state(judge(tmp_path / "socket", rule, "android", socket)) == "not evaluated"
     assert state(judge(tmp_path / "server", rule, "go", {"internal/a.go": "package a\n"})) == "n/a"
+
+
+def test_a_database_fetch_is_not_the_network(tmp_path):
+    files = {"crates/data/src/repository/user.rs": "pub struct UserRepository;\nimpl UserRepository {\n"
+             "  pub fn fetch(&self) {}\n  fn all(&self) { self.fetch(); }\n}\n"}
+    assert state(judge(tmp_path, "cache-4layer", "rust-desktop", files)) == "n/a"
+    script = {"data/repository/user.ts": "export class UserRepository { all() { return fetch(this.url); } }\n"}
+    assert state(judge(tmp_path / "js", "cache-4layer", "react", script)) == "not evaluated"
+
+
+def test_a_local_variable_does_not_lead_to_another_file(tmp_path):
+    # `cache` is a local name in the repository; the file that declares a type of that name is not its cache
+    files = {**APP, "data/repository/impl/UserRepositoryImpl.kt": REPOSITORY.replace("LruCache", "Box").replace("lru", "b")
+             + "enum class State\n"}
+    for n in range(6):  # six files with their own State: the name leads nowhere
+        files[f"feature{n}/F{n}.kt"] = "enum class State\nclass F%d { val lru = LruCache<Int, Int>(1) }\n" % n
+    [v] = judge(tmp_path, "cache-4layer", "android", files).violations
+    assert "LRU cache" in v.message
+
+
+@pytest.mark.parametrize("link", [
+    {"data/local/Store.kt": "class RoomStore(private val x: Int) : LocalSource { val db = Room.databaseBuilder() }\n"},
+    {"data/local/Store.kt": "class RoomStore { val db = Room.databaseBuilder() }\n",
+     "di/DataModule.kt": "class DataModule { fun local(store: RoomStore): LocalSource = store }\n"}])
+def test_an_interface_leads_to_its_implementation(tmp_path, link):
+    files = {**APP, "data/repository/impl/UserRepositoryImpl.kt": REPOSITORY.replace("UserDao", "LocalSource"),
+             "data/local/UserDao.kt": "interface UserDao\n", "domain/LocalSource.kt": "interface LocalSource\n"}
+    assert judge(tmp_path / "unlinked", "cache-4layer", "android", files).violations
+    assert state(judge(tmp_path / "linked", "cache-4layer", "android", {**files, **link})) == "pass"

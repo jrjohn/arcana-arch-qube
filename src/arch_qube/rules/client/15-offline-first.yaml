@@ -16,7 +16,7 @@ ast_checks:
         "queue of changes made offline":
           - '(?i)pending_?(?:change|operation|action|mutation|sync|upload|write)|(?:sync|offline|change|write)_?queue|\boutbox|queue_?(?:for_?sync|pending|change)|\bUserChange|\w+ChangeDao\b'
         "network state detection":
-          - '\bConnectivityManager\b|\bNWPathMonitor\b|\bNetworkReachabilityManager\b|\bnavigator\.onLine\b|\bNetworkInterface\b|\bNetworkAvailability|\bNetworkInformation\b|@kit\.NetworkKit|@ohos\.net\.connection|addEventListener\(\s*[''"]online'
+          - '\bConnectivityManager\b|\bNWPathMonitor\b|\bNetworkReachabilityManager\b|\bnavigator\.onLine\b|\bNetworkInterface\b|\bNetworkAvailability|\bNetworkInformation\b|@kit\.NetworkKit|@ohos\.net\.connection|addEventListener\(\s*[''"]online|\bTcpStream::connect_timeout\b'
         "sync when the network returns":
           - '(?i)\bNetworkMonitor\b|network_?status|network_?monitor|\bis_?online\b|\bis_?connected\b|[''"]online[''"]|NetworkType\.CONNECTED|onAvailable|pathUpdateHandler|NetworkAvailabilityChanged'
           - '(?i)\bsubscribe\b|\.sink\b|\.collect\w*|addEventListener|\bcallback|\bobserve|\beffect\(|\bwatch\(|\.on\(|onAvailable|pathUpdateHandler|setRequiredNetworkType|\+='

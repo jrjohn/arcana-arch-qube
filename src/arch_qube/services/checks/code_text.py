@@ -27,12 +27,17 @@ def code_lines(lines: list[str]) -> Iterator[tuple[int, str]]:
 
 # A string literal, or a trailing // comment. Strings come first so the // inside "http://x" stays.
 _STRING_OR_COMMENT = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|`(?:\\.|[^`\\])*`|//.*$|/\*.*?\*/')
+# A string standing on its own (after nothing but blanks), which is documentation: x = """...""" is data.
+_DOCSTRING = re.compile(r'^[ \t]*[rR]?("""|\'\'\')[\s\S]*?\1', re.M)
 _STRING_OR_HASH = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|(?<!\S)#.*$')
 
 
 def uncommented(rel: str, lines: list[str]) -> list[str]:
     """`lines` with comments blanked and strings kept (same length, so line numbers hold)."""
-    pattern = _STRING_OR_HASH if rel.endswith(".py") else _STRING_OR_COMMENT
+    python = rel.endswith(".py")
+    pattern = _STRING_OR_HASH if python else _STRING_OR_COMMENT
+    if python:
+        lines = _DOCSTRING.sub(lambda m: "\n" * m.group().count("\n"), "\n".join(lines)).split("\n")
     out = [""] * len(lines)
     for n, line in code_lines(lines):
         out[n - 1] = pattern.sub(lambda m: m.group() if m.group()[0] in "\"'`" else " ", line)

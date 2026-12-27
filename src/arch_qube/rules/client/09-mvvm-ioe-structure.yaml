@@ -37,6 +37,10 @@ ast_checks:
             - '\bprivate\(set\)\s+var\b|^\s*private\s+set\b'
             - '\.asReadonly\(\)|\.asObservable\(\)|\bcomputed\s*[<(]|\breadonly\('
             - '\{\s*get;\s*(?:(?:private|protected)\s+set;\s*)?\}'
+          members:
+            # immediate-mode UI renders the view model itself: its public fields and getters are the
+            # output. Whether a view writes to them is rule 10 (not evaluated for Rust).
+            .rs: ['^\s*pub\s+\w+\s*:', '^\s*pub\s+(?:const\s+)?fn\s+\w+[^(]*\(\s*&self\b[^)]*\)\s*->']
         effects:
           fix: "declare an Effect type or a one-shot channel (navigation, toast, dialog)."
           anywhere:

@@ -16,10 +16,16 @@ from arch_qube.services.scan_context import Declined, ScanContext
 
 _DECLARED = re.compile(
     r"^\s*(?:(?:export|default|public|internal|private|open|final|abstract|sealed|data|partial|static|actual)\s+)*"
-    r"(?:class|struct|interface|protocol|actor|object|trait|const|function|enum)\s+(\w+)", re.M)
+    r"(?:class|struct|interface|protocol|actor|object|trait|enum)\s+(\w+)([^{\n]*)", re.M)
+_RUST_IMPL = re.compile(r"^\s*(?:unsafe\s+)?impl\b(.*)\bfor\s+\w+", re.M)
+_PARAMETERS = re.compile(r"\([^()]*\)")
+# only at the start of a line: an indented const is a local variable, not something others refer to
+_DECLARED_VALUE = re.compile(r"^(?:export\s+)?(?:default\s+)?(?:const|let|(?:async\s+)?function)\s+(\w+)", re.M)
 _IDENTIFIER = re.compile(r"[A-Za-z_]\w+")
 _REPOSITORY = re.compile(r"repositor(y|ies)|(^|/)repo/", re.I)
 _MAX_HOPS = 4
+_AMBIGUOUS = 5  # a name more files than this declare (State, Error) says nothing about which one is meant
+_COMMON_IN_WIRING = 3  # and a name on more wiring lines than this (TOKENS, Module) binds nothing in particular
 
 
 class ClientCode:
@@ -27,6 +33,7 @@ class ClientCode:
 
     def __init__(self, ctx: ScanContext) -> None:
         outside = ctx.profile.boundary_layers()
+        self._is_wiring = ctx.profile.is_di_container
         self.texts = {rel: "\n".join(uncommented(rel, lines)) for rel, lines in ctx.code(
             [f for f in ctx.files if not is_test_path(f)])}
         self._followed = {rel for rel in self.texts
@@ -34,9 +41,33 @@ class ClientCode:
         self.repositories = sorted(rel for rel in self._followed if _REPOSITORY.search(rel))
         self._declaring: dict[str, set[str]] = {}
         for rel in self._followed:
-            for name in {PurePosixPath(rel).name.split(".")[0], *_DECLARED.findall(self.texts[rel])}:
+            types = [name for name, _ in _DECLARED.findall(self.texts[rel])]
+            names = {*types, *_DECLARED_VALUE.findall(self.texts[rel])}
+            for name in names or {PurePosixPath(rel).name.split(".")[0]}:
                 self._declaring.setdefault(_key(name), set()).add(rel)
+        self._declaring = {name: files for name, files in self._declaring.items() if len(files) <= _AMBIGUOUS}
+        self._leads_to = self._implementations()
+        for name, files in self._declaring.items():
+            self._leads_to[name] = self._leads_to.get(name, set()) | files
         self._used = {rel: {_key(n) for n in _IDENTIFIER.findall(t)} for rel, t in self.texts.items()}
+
+    def _implementations(self) -> dict[str, set[str]]:
+        """Interface name -> files that implement it, by their declaration or by the wiring."""
+        found: dict[str, set[str]] = {}
+        for rel in self._followed:
+            parents = [_PARAMETERS.sub(" ", rest) for _, rest in _DECLARED.findall(self.texts[rel])]
+            for name in _IDENTIFIER.findall(" ".join(parents + _RUST_IMPL.findall(self.texts[rel]))):
+                found.setdefault(_key(name), set()).add(rel)
+        found = {name: files for name, files in found.items() if len(files) <= _AMBIGUOUS}
+        wiring = [{_key(n) for n in _IDENTIFIER.findall(line)}
+                  for rel, text in self.texts.items() if self._is_wiring(rel) for line in text.splitlines()]
+        lines_with = Counter(name for line in wiring for name in line)
+        for line in wiring:
+            bound = {name for name in line if lines_with[name] <= _COMMON_IN_WIRING}
+            for name in bound:
+                for other in bound - {name}:
+                    found.setdefault(name, set()).update(self._declaring.get(other, ()))
+        return found
 
     def first(self, patterns: Iterable[str], files: Iterable[str] | None = None) -> str | None:
         """The first file one of the patterns occurs in."""
@@ -49,8 +80,7 @@ class ClientCode:
         edge = set(seen)
         for _ in range(_MAX_HOPS):
             edge = {target for rel in edge for name in self._used[rel]
-                    # an interface leads to its implementation
-                    for key in (name, name + "impl") for target in self._declaring.get(key, ())} - seen
+                    for key in (name, name + "impl") for target in self._leads_to.get(key, ())} - seen
             seen |= edge
         return seen
 

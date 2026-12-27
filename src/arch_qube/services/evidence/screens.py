@@ -7,6 +7,7 @@ from typing import Any
 
 from arch_qube.core.source_sets import SKIP_DIRS, is_test_path
 from arch_qube.domain.rule import AstCheck
+from arch_qube.services.checks.code_text import uncommented
 from arch_qube.services.scan_context import Declined, ScanContext
 
 _SCREEN_LAYERS = {"presentation", "view"}
@@ -68,7 +69,7 @@ def _screen_file(ctx: ScanContext, params: dict[str, Any]) -> str | None:
 def _toolkit_file(ctx: ScanContext, params: dict[str, Any], files: list[str]) -> str | None:
     toolkits = [re.compile(p, re.M) for p in params.get("screen_code", [])]
     return next((rel for rel, lines in ctx.code(files)
-                 if any(t.search("\n".join(lines)) for t in toolkits)), None)
+                 if any(t.search("\n".join(uncommented(rel, lines))) for t in toolkits)), None)
 
 
 def _matches(patterns: list[str], path: str) -> bool:

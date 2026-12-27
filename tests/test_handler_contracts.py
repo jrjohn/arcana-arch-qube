@@ -46,6 +46,9 @@ def test_a_command_line_tool_has_no_handlers(tmp_path):
     files = {"app/controllers/scan.py": "import click\n@click.command()\ndef scan():\n    pass\n",
              "app/services/scan.py": "def run():\n    pass\n"}
     assert state(judge(tmp_path, "controller-uses-dto", "python", files)) == "n/a"
+    # a tool that looks for axum handlers mentions axum without using it
+    files["app/services/find.py"] = 'PATTERN = r"axum::extract::Path"\n'
+    assert state(judge(tmp_path, "controller-uses-dto", "python", files)) == "n/a"
     # one web import and the claim is gone
     files["app/services/web.py"] = "from flask import Flask\n"
     assert state(judge(tmp_path, "controller-uses-dto", "python", files)) == "not evaluated"
