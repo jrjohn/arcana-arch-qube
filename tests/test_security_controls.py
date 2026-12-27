@@ -65,3 +65,39 @@ def test_the_result_says_what_was_not_checked(tmp_path):
     assert any(n.startswith("checked: TLS") for n in res.notes)
     assert any("does not arise" in n for n in res.notes)
     assert res.notes[-1].startswith("NOT checked:") and "hard-coded secrets" in res.notes[-1]
+
+
+PLIST = ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"\n'
+         '  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n%s\n</dict></plist>\n')
+MANIFEST = ('<manifest xmlns:android="http://schemas.android.com/apk/res/android"\n'
+            '    xmlns:acme="http://acme.com/apk/res"\n'
+            "    xsi:schemaLocation='http://maven.acme.com/a http://maven.acme.com/a.xsd'>\n%s\n</manifest>\n")
+CONFIGS = [("ios", "ios/Info.plist", PLIST), ("android", "AndroidManifest.xml", MANIFEST)]
+
+
+@pytest.mark.parametrize("framework,path,text", CONFIGS)
+def test_an_address_that_only_names_a_format_is_not_a_connection(tmp_path, framework, path, text):
+    res = judge(tmp_path, "security-defense-in-depth", framework,
+                {"kt/z.kt": "class Z\n", path: text % ""} if framework == "android" else
+                {"swift/z.swift": "struct Z {}\n", path: text % ""})
+    assert res.files_checked == 2 and state(res) == "pass", res.violations
+
+
+@pytest.mark.parametrize("framework,path,text,line", [
+    ("ios", "ios/Info.plist", PLIST, "<key>API</key><string>http://api.acme.com/v1</string>"),
+    ("ios", "ios/Info.plist", PLIST, "<key>NSAllowsArbitraryLoads</key><true/>"),
+    ("ios", "ios/Info.plist", PLIST, "<key>A</key><string>http://www.apple.com/feed</string>"),
+    ("android", "AndroidManifest.xml", MANIFEST, '<meta-data android:value="http://api.acme.com/v1"/>'),
+    ("android", "AndroidManifest.xml", MANIFEST, '<application android:usesCleartextTraffic="true"/>'),
+])
+def test_a_real_defect_after_the_format_names_is_still_found(tmp_path, framework, path, text, line):
+    res = judge(tmp_path, "security-defense-in-depth", framework,
+                {"kt/z.kt": "class Z\n", "swift/z.swift": "struct Z {}\n", path: text % line})
+    whole = text % line
+    assert [(v.file, v.line) for v in res.violations] == [(path, whole[:whole.index(line)].count("\n") + 1)]
+
+
+def test_an_external_entity_in_a_doctype_is_still_an_address(tmp_path):
+    xml = '<!DOCTYPE r [\n<!ENTITY x SYSTEM "http://files.acme.com/x">\n]>\n<r/>\n'
+    res = judge(tmp_path, "security-defense-in-depth", "ios", {"swift/z.swift": "struct Z {}\n", "ios/Info.plist": xml})
+    assert [v.line for v in res.violations] == [2]

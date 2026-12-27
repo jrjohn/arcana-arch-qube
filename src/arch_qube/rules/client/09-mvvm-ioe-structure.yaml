@@ -42,15 +42,18 @@ ast_checks:
             # output. Whether a view writes to them is rule 10 (not evaluated for Rust).
             .rs: ['^\s*pub\s+\w+\s*:', '^\s*pub\s+(?:const\s+)?fn\s+\w+[^(]*\(\s*&self\b[^)]*\)\s*->']
         effects:
-          fix: "declare an Effect type or a one-shot channel (navigation, toast, dialog)."
+          fix: "declare an Effect type or a one-shot channel the view can receive from (navigation, toast, dialog)."
           anywhere:
-            - '\b(?:enum(?:\s+class)?|interface|class|struct|type|record|object)\s+\w*(?:Effects?|UiEvents?)\b(?!\s*;)'
+            - '^(?!\s*(?:file)?private\b).*\b(?:enum(?:\s+class)?|interface|class|struct|type|record|object)\s+\w*(?:Effects?|UiEvents?)\b(?!\s*;)'
             - '^\s*(?:(?:public|protected|readonly|override|val|var|const)\s+)*(?:effects|(?:side)?[eE]ffects?\$|uiEvents?)\s*[:=]'
             - '^\s*effects\s*,?\s*$'
+            - '->\s*(?:Vec<|Option<|\[)?\w*Effect\b'
+          # Counts only if the view can receive from it: a visible declaration, or a private one that a
+          # visible property passes on. A queue the view model fills and drains itself is not an effect.
+          one_shot:
             - '\bChannel<|\b(?:Mutable)?SharedFlow<|\bPassthroughSubject<|\bAsyncStream<|\bSingleLiveEvent<|\bEventEmitter<|\bEffectSubject\b'
             # not the `destroy$ = new Subject<void>()` every Angular class uses to unsubscribe
             - '^(?!.*\b(?:destroy|unsubscribe)\w*\$?\s*[:=]).*\bnew\s+(?:Subject|ReplaySubject|EventEmitter)\b'
-            - '->\s*(?:Vec<|Option<|\[)?\w*Effect\b'
 
 ai_checks:
   - type: semantic_review

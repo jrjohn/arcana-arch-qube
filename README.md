@@ -194,7 +194,7 @@ A static pass is weaker than a review. For rules 7, 9, 10, 13, 15 and 20 the sca
 | # | Checked | Not checked |
 |---|---------|-------------|
 | 7 | Defects visible in the text; for servers, that authentication and input validation exist at all | Whether every endpoint uses them, injection, secrets, configuration files. The report lists both |
-| 9 | Each ViewModel (or a file next to it that shares its name) declares inputs, outputs and effects | Whether the segments are used, or whether a ViewModel without side effects needs an effect |
+| 9 | Each ViewModel (or a file next to it that shares its name) declares inputs, outputs and effects. A `Channel`, `SharedFlow` or `Subject` counts as an effect only if the view can receive from it | Whether the segments are used (a public `Effect` type counts even if nothing emits it), or whether a ViewModel without side effects needs an effect |
 | 10 | Mutable state exposed outside `models` in Kotlin, Swift, C#, TypeScript and Vue | ArkTS, C++ and Rust: **not evaluated**, as is any ViewModel whose state is not recognised (listed) |
 | 13 | A repository reaches a memory cache, an LRU cache, a local database and an API | The order they are read in, expiry, invalidation |
 | 15 | Queue, network state, sync on reconnect and local storage exist and are in use | Whether a queued change survives a restart and arrives; conflicts |

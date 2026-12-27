@@ -48,6 +48,13 @@ def without_strings(line: str) -> str:
     return _STRING_OR_COMMENT.sub(lambda m: '""' if m.group()[0] in "\"'`" else " ", line)
 
 
+def blanked(text: str, patterns: list[str]) -> str:
+    """`text` with every match replaced by spaces (line breaks kept, so offsets and lines hold)."""
+    for pattern in patterns:
+        text = re.sub(pattern, lambda m: re.sub(r"[^\n]", " ", m.group()), text)
+    return text
+
+
 def line_of(text: str, offset: int) -> int:
     """1-based line number of a character offset."""
     return text.count("\n", 0, offset) + 1

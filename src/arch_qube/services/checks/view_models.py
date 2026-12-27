@@ -8,6 +8,7 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from arch_qube.services.checks.code_text import nested
+from arch_qube.services.checks.one_shot import hands_out_one_shot
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,9 @@ def missing_segments(vm: ViewModelFile, segments: dict[str, dict[str, Any]]) -> 
 def _declares(vm: ViewModelFile, how: dict[str, Any]) -> bool:
     anywhere = [re.compile(p) for p in how.get("anywhere", [])]
     if any(p.search(line.text) for code in [vm.code, *vm.companions] for line in nested(code) for p in anywhere):
+        return True
+    one_shot = how.get("one_shot")
+    if one_shot and hands_out_one_shot(vm.name, [vm.code, *vm.companions], re.compile("|".join(one_shot))):
         return True
     members = [re.compile(p) for p in how.get("members", {}).get(vm.suffix, [])]
     return any(p.search(text) for text in _member_lines(vm) for p in members)
