@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/jrjohn/arcana-arch-qube/compare/v0.7.7...v0.8.0) (2026-12-27)
+
+
+### Features
+
+* judge the six AI-only rules statically and separate gaps from not-applicable rules ([#56](https://github.com/jrjohn/arcana-arch-qube/issues/56)) ([fc141d1](https://github.com/jrjohn/arcana-arch-qube/commit/fc141d1f776edf54967a0097c0ddba855b1af070))
+
 ## [0.7.7](https://github.com/jrjohn/arcana-arch-qube/compare/v0.7.6...v0.7.7) (2026-12-21)
 
 
