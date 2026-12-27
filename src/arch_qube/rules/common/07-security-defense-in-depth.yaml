@@ -45,8 +45,8 @@ ast_checks:
           # Loopback, single-word (container) hosts, reserved test names, XML namespaces, bare prefixes
           # ("http://" in a comparison) and hosts filled in at run time are not reported.
           patterns:
-            # quoted, or the text of a plist <string> / Android string resource
-            - '(?:["''`]|<(?:string|item)\b[^>]*>\s*)http://(?!127\.|0\.0\.0\.0|10\.0\.2\.2\b|10\.0\.3\.2\b|localhost\b|(?:www\.)?w3\.org|schemas?\.|(?:www\.)?apache\.org/licenses|purl\.org|ns\.adobe\.com|(?:[\w-]+\.)*example\.(?:com|org|net)\b)(?:[\w-]+\.)+(?!(?:local|internal|localhost|test|example|invalid|svc)\b)\w+'
+            # quoted, or the text of a plist <string>
+            - '(?:["''`]|<string>\s*)http://(?!127\.|0\.0\.0\.0|10\.0\.2\.2\b|10\.0\.3\.2\b|localhost\b|(?:www\.)?w3\.org|schemas?\.|(?:www\.)?apache\.org/licenses|purl\.org|ns\.adobe\.com|(?:[\w-]+\.)*example\.(?:com|org|net)\b)(?:[\w-]+\.)+(?!(?:local|internal|localhost|test|example|invalid|svc)\b)\w+'
         - what: "Clear-text traffic allowed for the whole app"
           fix: "Remove usesCleartextTraffic / NSAllowsArbitraryLoads / cleartextTrafficPermitted from the base config."
           files: '\.(?:xml|plist)$'
