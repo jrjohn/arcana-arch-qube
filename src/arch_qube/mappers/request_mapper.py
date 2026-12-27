@@ -21,6 +21,7 @@ def to_scan_request(options: dict[str, Any]) -> ScanRequest:
         api_key=options["api_key"],
         ai_model=options["ai_model"],
         junit=[Path(j) for j in options["junit_paths"]] or None,
+        fail_on_not_evaluated=options["fail_on_not_evaluated"],
     )
 
 

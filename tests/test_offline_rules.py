@@ -1,0 +1,73 @@
+"""Rules 13 (cache tiers) and 15 (offline-first), without the AI stage."""
+import pytest
+
+from tests.static_rules import judge, state
+
+REPOSITORY = """class UserRepositoryImpl(private val dao: UserDao, private val api: UserApi, private val queue: ChangeQueue) {
+    private val memoryCache = mutableMapOf<String, User>()
+    private val lru = LruCache<String, User>(100)
+}
+"""
+APP = {
+    "data/repository/impl/UserRepositoryImpl.kt": REPOSITORY,
+    "data/local/UserDao.kt": "@Dao\ninterface UserDao\n",
+    "data/remote/UserApi.kt": "interface UserApi {\n  @GET(\"users\") suspend fun users(): List<User>\n}\n",
+    "data/sync/ChangeQueue.kt": "class ChangeQueue { val pendingChanges = mutableListOf<Change>() }\n",
+    "sync/SyncOnReconnect.kt": "class SyncOnReconnect(cm: ConnectivityManager, m: NetworkMonitor) {\n"
+                               "  init { m.status.collect { syncAll() } }\n}\n",
+    "di/AppModule.kt": "class AppModule { val s = SyncOnReconnect() }\n",
+    "ui/HomeActivity.kt": "class HomeActivity : ComponentActivity()\n",
+}
+
+
+@pytest.mark.parametrize("rule", ["cache-4layer", "offline-first"])
+def test_an_offline_first_app_passes(tmp_path, rule):
+    res = judge(tmp_path, rule, "android", APP)
+    assert state(res) == "pass", res.violations or res.reason
+
+
+@pytest.mark.parametrize("path,code,tier", [
+    ("data/repository/impl/UserRepositoryImpl.kt", REPOSITORY.replace("memoryCache", "x"), "memory cache"),
+    ("data/repository/impl/UserRepositoryImpl.kt", REPOSITORY.replace("LruCache", "Box").replace("lru", "box"),
+     "LRU cache"),
+    ("data/local/UserDao.kt", "interface UserDao\n", "local database")])
+def test_a_missing_tier_is_named(tmp_path, path, code, tier):
+    [v] = judge(tmp_path, "cache-4layer", "android", {**APP, path: code}).violations
+    assert v.message.startswith(f"No {tier} ")
+
+
+def test_one_lru_is_not_also_the_memory_cache(tmp_path):
+    code = "class UserRepositoryImpl(val dao: UserDao, val api: UserApi) {\n  val cache = LruCache<String, User>(9)\n}\n"
+    [v] = judge(tmp_path, "cache-4layer", "android",
+                {**APP, "data/repository/impl/UserRepositoryImpl.kt": code}).violations
+    assert "memory cache" in v.message
+
+
+def test_a_cache_no_repository_uses_does_not_count(tmp_path):
+    files = {**APP, "data/repository/impl/UserRepositoryImpl.kt": REPOSITORY.replace("LruCache", "Box").replace("lru", "b"),
+             "data/cache/ImageCache.kt": "class ImageCache { val lru = LruCache<String, Int>(1) }\n"}
+    assert judge(tmp_path, "cache-4layer", "android", files).violations
+
+
+@pytest.mark.parametrize("path,code,part", [
+    ("data/sync/ChangeQueue.kt", "class ChangeQueue\n", "queue of changes"),
+    ("sync/SyncOnReconnect.kt", "class SyncOnReconnect(cm: ConnectivityManager, m: NetworkMonitor)\n",
+     "sync when the network returns"),
+    ("di/AppModule.kt", "class AppModule\n", "network state detection")])  # built, but nothing uses it
+def test_a_missing_offline_part_is_named(tmp_path, path, code, part):
+    files = {**APP, "data/repository/impl/UserRepositoryImpl.kt": REPOSITORY.replace("ChangeQueue", "Changes")
+             if "queue" in part else REPOSITORY, path: code}
+    assert any(f"no {part}" in v.message for v in judge(tmp_path, "offline-first", "android", files).violations)
+
+
+@pytest.mark.parametrize("rule", ["cache-4layer", "offline-first"])
+def test_who_has_no_server_data(tmp_path, rule):
+    calculator = {"ui/HomeActivity.kt": "class HomeActivity : ComponentActivity()\n"}
+    assert state(judge(tmp_path / "local", rule, "android", calculator)) == "n/a"
+    # the manifest asks for the network: the claim "no network" no longer holds
+    manifest = {"AndroidManifest.xml": '<uses-permission android:name="android.permission.INTERNET"/>\n'}
+    assert state(judge(tmp_path / "net", rule, "android", {**calculator, **manifest})) == "not evaluated"
+    # network, a repository, but nothing recognised as reading data from a server
+    socket = {**calculator, "data/repository/CallRepository.kt": "class CallRepository(val s: WebSocket)\n"}
+    assert state(judge(tmp_path / "socket", rule, "android", socket)) == "not evaluated"
+    assert state(judge(tmp_path / "server", rule, "go", {"internal/a.go": "package a\n"})) == "n/a"

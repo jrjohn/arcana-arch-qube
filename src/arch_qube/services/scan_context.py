@@ -55,9 +55,28 @@ class ScanContext:
                 yield rel, lines
 
 
-# A handler returns the violations it found, or None when its check cannot apply to this project
-# (e.g. module boundaries in a project with no modules) — the rule is then "not evaluated".
-Handler = Callable[[ScanContext, AstCheck], "list[Violation] | None"]
+@dataclass(frozen=True)
+class Declined:
+    """The check gives no verdict, and says why.
+
+    not_applicable=True is a claim that needs EVIDENCE from the project (no UI file anywhere, fewer
+    than two modules): the reason must state it. Everything else -- nothing recognised, no file in
+    scope, a language the check cannot read -- leaves the rule NOT EVALUATED."""
+    reason: str
+    not_applicable: bool = False
+
+
+@dataclass(frozen=True)
+class Judged:
+    """A verdict that names its own scope, and what the check did not look at."""
+    violations: list[Violation]
+    scope: set[str]
+    notes: list[str] = field(default_factory=list)
+
+
+# A handler returns the violations it found (the Check's scope then says which files were judged), a
+# Judged that carries its scope, or Declined / None (no reason to give) when it has no verdict.
+Handler = Callable[[ScanContext, AstCheck], "list[Violation] | Judged | Declined | None"]
 # Which files the check judges: the compliance denominator. Until 2026-12-09 every rule divided by
 # the number of files in the whole project, so a check that only reads the service layer was diluted
 # by every view, test helper and config file.
@@ -76,5 +95,7 @@ class Check:
     # layers such a check finds nothing to look at and used to report "0 violations" = 100%
     # (2026-11-16: a flat crate with raw SQL in db.rs scored 100 PASS). It is "not evaluated" then.
     needs_layers: bool = False
+    # Asked when the check judged no file: is there proof that it does not apply?
+    if_empty: "Callable[[ScanContext, AstCheck], Declined | None] | None" = None
     # Runs instead of this one when the project has no layers.
     when_unlayered: "Check | None" = None

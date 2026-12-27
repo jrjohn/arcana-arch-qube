@@ -9,3 +9,46 @@ no_db_in_service:
   # One case-insensitive regex; a single matching code line makes the weak patterns count.
   evidence: >-
     sqlx|diesel|sea_orm|\bquery(_as|_scalar)?!|Executor<|MySqlPool|PgPool|SqlitePool|AnyPool|JdbcTemplate|EntityManager|\bknex\b|PrismaClient|\*sql\.DB|\*gorm\.DB|["'`]\s*(SELECT\s.+\sFROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b
+
+# How a project shows that it has screens: used to prove that rules about views do NOT apply.
+viewmodel_segments: &screens
+  screen_files:
+    - '\.(?:tsx|jsx|vue|svelte|xaml|razor|storyboard|xib|ets)$'
+    - '\.component\.(?:ts|html)$'
+    - '(?:^|/)AndroidManifest\.xml$'
+  screen_code:
+    - '\b(?:egui|eframe|iced|slint|dioxus|leptos|yew|tauri)::'
+    - '\bjavax\.swing\b|\bjavafx\.|\bandroidx\.compose\b'
+    - '^\s*(?:from|import)\s+(?:tkinter|PyQt\d|PySide\d|streamlit|wx)\b'
+  view_paths:   # profiles without a view layer (firmware)
+    - '(?:^|/)(?:views?|screens?|pages?)/'
+    - '(?:View|Screen|Page)\.\w+$'
+  declarations: &view_models
+    - '\b(?:class|struct)\s+(?P<name>\w*ViewModel)\b(?!\s*;)'
+    # a Kotlin class that extends ViewModel under another name
+    - '\bclass\s+(?P<name>\w+)(?:(?!\bclass\b)[^{}])*?:\s*(?:Android)?ViewModel\s*\('
+    - '\b(?:function|const)\s+(?P<name>(?:use|create)\w+ViewModel)\b'
+viewmodel_state_exposure: *screens
+view_no_service_import: *screens
+cache_tiers: &server_data
+  <<: *screens
+  network:
+    - '\b(?:URLSession|HttpClient|HttpURLConnection|OkHttpClient|Retrofit|XMLHttpRequest|WebSocket|Alamofire|GrpcChannel|NWConnection|URLRequest)\b'
+    - '\baxios\b|\bfetch\(|\breqwest\b|\btonic::|\btokio_tungstenite\b|\bio\.ktor\.client\b|@kit\.NetworkKit|@ohos\.net\.http\b'
+    - '\besp_http_client|\besp_mqtt|\bmqtt_|\besp_wifi_|\blwip'
+    - '["''`](?:https?|wss?|mqtts?)://'
+    - '\b(?:class|struct|interface|protocol|trait)\s+\w*(?:Remote|Api)(?:Dao|DataSource|Service|Client|Repository)?\b'
+    # libraries; a wide list is safe: a needless hit only turns "not applicable" into "not evaluated"
+    - '\b(?:okhttp3|retrofit2|volley|cronet|io\.grpc|Grpc\.Net|Refit|RestSharp|HubConnection|SignalR|CocoaMQTT|paho)\b'
+    - '(?i)\b(?:firebase|firestore|supabase|apollo|graphql|livekit|socket\.io|mqtt)\w*\b'
+  manifest_permission: android.permission.INTERNET
+  # a read of server data, as opposed to a socket, a push channel or a POST
+  remote_read:
+    - '@GET\b|\bmethod:\s*\.get\b|\bRequestMethod\.GET\b|\bHttpMethod\.G(?:et|ET)\b|httpMethod\s*=\s*"GET"|\bmethod:\s*[''"]GET[''"]'
+    - '\bdata\(from:|\bGetAsync\(|\bGetFromJsonAsync|\bGetStringAsync\('
+    - '\b(?:http|axios|api|client|apiService|apiClient|httpClient)\.get\s*[<(]'
+    - '\breqwest::get\('
+offline_support: *server_data
+module_public_api_only:
+  # where modules usually live; finding two there means the rule applies even if the profile lists no roots
+  usual_roots: ["features/", "feature/", "modules/"]

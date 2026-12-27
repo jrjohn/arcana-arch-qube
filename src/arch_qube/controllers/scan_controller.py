@@ -35,6 +35,8 @@ from arch_qube.mappers.request_mapper import to_scan_request
 @click.option("--junit", "junit_paths", multiple=True, type=click.Path(exists=True),
               help="JUnit XML from this CI run: README claims' tests must have run and passed "
                    "(repeatable)")
+@click.option("--fail-on-not-evaluated", is_flag=True,
+              help="Fail when any rule is NOT EVALUATED (rules proven not applicable are fine)")
 def scan(ci: bool, ci_max_locations: int, **options: Any) -> None:
     """Scan a project for architecture compliance."""
     gate = container.quality_gate_service
@@ -48,6 +50,7 @@ def scan(ci: bool, ci_max_locations: int, **options: Any) -> None:
         view.print_results(outcome)
     gate.publish(plan, outcome)
     view.print_claims_banner(outcome.report)
+    view.print_unjudged(outcome.report)
     view.print_verdict(outcome.report, ci, ci_max_locations)
     sys.exit(0 if outcome.report.passed else 1)
 

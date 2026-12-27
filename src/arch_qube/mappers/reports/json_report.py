@@ -39,6 +39,8 @@ def render_json(report: ReportDto) -> str:
                 "weighted_score": round(r.weighted_score, 2) if r.evaluated else None,
                 "unimplemented_checks": r.unimplemented_checks,
                 "not_applicable": r.not_applicable,
+                "reason": r.reason,
+                "notes": r.notes,
                 "violations": [
                     {
                         "file": v.file,
@@ -61,6 +63,9 @@ def render_json(report: ReportDto) -> str:
             "rules_evaluated": len(report.evaluated),
             "rules_not_evaluated": len(report.not_evaluated),
             "not_evaluated": [r.rule_id for r in report.not_evaluated],
+            "rules_not_applicable": len(report.not_applicable),
+            "not_applicable": [r.rule_id for r in report.not_applicable],
+            "fail_on_not_evaluated": report.fail_on_not_evaluated,
             "rules_total": len(report.rules),
         },
     }

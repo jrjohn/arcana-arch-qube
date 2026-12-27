@@ -47,5 +47,6 @@ def apply_compliance(result: RuleResult) -> RuleResult:
         return result
     result.evaluated = True
     result.not_applicable = False
+    result.reason = ""
     result.compliance = 0.0 if result.forced_zero else value
     return result

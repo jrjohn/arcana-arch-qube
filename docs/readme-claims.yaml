@@ -205,3 +205,54 @@ claims:
         from: src/arch_qube/controllers/scan_controller.py
     tests:
       - test_custom_rules_and_profiles_directories
+  - id: not-applicable
+    readme: "Not applicable needs evidence"
+    wired:
+      - symbol: why_no_screens
+        from: src/arch_qube/services/impl/client_check_provider_impl.py
+      - symbol: why_not_judged
+        from: src/arch_qube/services/impl/client_check_provider_impl.py
+    tests:
+      - test_choosing_a_backend_profile_does_not_hide_screens
+      - test_who_has_no_server_data
+      - test_markdown_separates_the_two_and_shows_limits
+  - id: fail-on-gaps
+    readme: "Fail on gaps"
+    wired:
+      - symbol: fail_on_not_evaluated
+        from: src/arch_qube/services/impl/quality_gate_service_impl.py
+    tests:
+      - test_the_flag_turns_a_gap_into_a_failure
+      - test_the_flag_accepts_rules_that_do_not_apply
+  - id: view-models
+    readme: "View model checks"
+    wired:
+      - symbol: ClientCheckProviderImpl
+        from: src/arch_qube/di_container.py
+      - symbol: missing_segments
+        from: src/arch_qube/services/impl/client_check_provider_impl.py
+      - symbol: exposed_state
+        from: src/arch_qube/services/impl/client_check_provider_impl.py
+    tests:
+      - tests/test_view_model_rules.py
+  - id: offline
+    readme: "Offline checks"
+    wired:
+      - symbol: ClientCode
+        from: src/arch_qube/services/impl/client_check_provider_impl.py
+    tests:
+      - tests/test_offline_rules.py
+  - id: security
+    readme: "Security checks"
+    wired:
+      - symbol: SecurityCheckProviderImpl
+        from: src/arch_qube/di_container.py
+    tests:
+      - tests/test_security_controls.py
+  - id: handler-contracts
+    readme: "Handler contracts"
+    wired:
+      - symbol: read_handlers
+        from: src/arch_qube/services/impl/content_check_provider_impl.py
+    tests:
+      - tests/test_handler_contracts.py

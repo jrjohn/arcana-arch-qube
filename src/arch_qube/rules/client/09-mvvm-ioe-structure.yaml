@@ -7,6 +7,47 @@ category: client
 severity: critical
 weight: 3
 
+ast_checks:
+  - type: content
+    check: "viewmodel_segments"
+    description: "Every ViewModel declares inputs, outputs and effects"
+    params:
+      segments:
+        # `anywhere`: one matching line in the ViewModel file or in a companion of it
+        # (UserViewModel+Types.swift, UserContract.kt). `members`: per language, only lines directly
+        # inside the ViewModel class. Strings and comments never match.
+        inputs:
+          fix: "declare an Input type, an `input` object or public action methods."
+          anywhere:
+            - '\b(?:enum(?:\s+class)?|interface|class|struct|type|record|object)\s+\w*(?:Inputs?|Intents?|Actions?|Msg)\b(?!\s*;)'
+            - '^\s*(?:(?:public|protected|readonly|override|val|var|const)\s+)*inputs?\s*[:=]\s*\{'
+            - '\[RelayCommand\b|\bI(?:Async)?(?:Relay)?Command\b'
+          members:
+            .kt: ['^\s*(?:(?:public|override|open|final|suspend)\s+)*fun\s+(?!onCleared\b)\w+\s*\(']
+            .swift: ['^\s*(?:(?:public|open|final|override|nonisolated|@\w+)\s+)*func\s+\w+']
+            .cs: ['^\s*public\s+(?:async\s+)?(?:void|Task\b\S*|ValueTask\b\S*)\s+\w+\s*\(']
+            .ts: ['^\s*(?:(?:public|async)\s+)*(?!(?:constructor|if|for|while|switch|catch|return|super)\b|ng[A-Z])\w+\s*\([^)]*\)\s*(?::\s*[^={]+)?\{']
+            .rs: ['^\s*pub\s+(?:async\s+)?fn\s+(?!new\b)\w+[^(]*\(\s*&mut\s+self']
+        outputs:
+          fix: "expose state read-only: an Output/State type, StateFlow, private(set), asReadonly, computed."
+          anywhere:
+            - '^(?!\s*private\b).*\b(?:enum(?:\s+class)?|interface|class|struct|type|record|object)\s+\w*(?:Outputs?|State)\b(?!\s*;)'
+            - '^\s*(?:(?:public|protected|readonly|override|val|var|const)\s+)*outputs?\s*[:=]\s*\{'
+            - ':\s*(?:StateFlow|LiveData|State|ComputedRef|Signal)<|\.asStateFlow\(\)|\.stateIn\('
+            - '\bprivate\(set\)\s+var\b|^\s*private\s+set\b'
+            - '\.asReadonly\(\)|\.asObservable\(\)|\bcomputed\s*[<(]|\breadonly\('
+            - '\{\s*get;\s*(?:(?:private|protected)\s+set;\s*)?\}'
+        effects:
+          fix: "declare an Effect type or a one-shot channel (navigation, toast, dialog)."
+          anywhere:
+            - '\b(?:enum(?:\s+class)?|interface|class|struct|type|record|object)\s+\w*(?:Effects?|UiEvents?)\b(?!\s*;)'
+            - '^\s*(?:(?:public|protected|readonly|override|val|var|const)\s+)*(?:effects|(?:side)?[eE]ffects?\$|uiEvents?)\s*[:=]'
+            - '^\s*effects\s*,?\s*$'
+            - '\bChannel<|\b(?:Mutable)?SharedFlow<|\bPassthroughSubject<|\bAsyncStream<|\bSingleLiveEvent<|\bEventEmitter<|\bEffectSubject\b'
+            # not the `destroy$ = new Subject<void>()` every Angular class uses to unsubscribe
+            - '^(?!.*\b(?:destroy|unsubscribe)\w*\$?\s*[:=]).*\bnew\s+(?:Subject|ReplaySubject|EventEmitter)\b'
+            - '->\s*(?:Vec<|Option<|\[)?\w*Effect\b'
+
 ai_checks:
   - type: semantic_review
     prompt_template: |

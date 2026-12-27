@@ -9,7 +9,8 @@ from arch_qube.services.check_provider import CheckProvider
 from arch_qube.services.checks import impl_names
 from arch_qube.services.checks.modules import may_use, module_of
 from arch_qube.services.checks.view_files import VIEWMODEL_FILE, is_business_service
-from arch_qube.services.scan_context import Check, ScanContext
+from arch_qube.services.evidence.screens import why_no_screens
+from arch_qube.services.scan_context import Check, Declined, ScanContext
 
 # An Entity is something that lives in an entity/ or entities/ package. Matching the class name
 # instead flagged Spring's ResponseEntity in every controller (7 of 11 hits in arcana-cloud-springboot).
@@ -27,8 +28,8 @@ class ImportCheckProviderImpl(CheckProvider):
             "no_skip_imports": direction,
             "impl_import_only_di": Check(_impl_only_in_di, _scope_impl_import, needs_layers=True),
             "boundary_uses_dto": Check(_boundary_uses_dto, _scope_boundary, needs_layers=True),
-            "view_no_service_import": Check(_view_no_service, _scope_view, needs_layers=True),
-            "module_public_api_only": Check(_module_public_api, _scope_modules, needs_layers=True),
+            "view_no_service_import": Check(_view_no_service, _scope_view, if_empty=why_no_screens),
+            "module_public_api_only": Check(_module_public_api, _scope_modules),
         }
 
 
@@ -152,10 +153,10 @@ def _scope_view(ctx: ScanContext, _check: AstCheck) -> set[str]:
 
 # ---------- 22 module-boundary: modules meet only through each other's public surface ----------
 
-def _module_public_api(ctx: ScanContext, _check: AstCheck) -> list[Violation] | None:
+def _module_public_api(ctx: ScanContext, check: AstCheck) -> list[Violation] | Declined:
     roots = ctx.profile.module_roots
     if len({module_of(f, roots) for f in ctx.files} - {None}) < 2:
-        return None  # nothing to keep apart
+        return _nothing_to_keep_apart(ctx, check)
     public = ctx.profile.module_public or ["index", "public-api", "api/"]
     out = []
     for e in ctx.edges:
@@ -166,6 +167,18 @@ def _module_public_api(ctx: ScanContext, _check: AstCheck) -> list[Violation] | 
                 f"Module '{src}' reaches into '{tgt}' internals: '{e.target_import}'",
                 f"Expose what is needed from '{tgt}' through its public API ({', '.join(public)})."))
     return out
+
+
+def _nothing_to_keep_apart(ctx: ScanContext, check: AstCheck) -> Declined:
+    if not ctx.files:
+        return Declined("the scan found no source file")
+    roots = sorted({*ctx.profile.module_roots, *check.params.get("usual_roots", [])})
+    modules = sorted({m for f in ctx.files if (m := module_of(f, roots))})
+    if len(modules) > 1:
+        return Declined(f"the project has modules ({', '.join(modules[:3])}) that profile "
+                        f"'{ctx.profile.framework}' does not declare under modules.roots")
+    return Declined(f"{len(modules)} module(s) under {', '.join(roots)} in {len(ctx.files)} source files: "
+                    "no second one to keep apart", not_applicable=True)
 
 
 def _scope_modules(ctx: ScanContext, _check: AstCheck) -> set[str]:

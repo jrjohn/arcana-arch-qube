@@ -62,6 +62,11 @@ class SourceRepository(ABC):
         """Relative path of every file and directory outside build output, lazily."""
 
     @abstractmethod
+    def project_files(self, root: Path) -> Iterator[str]:
+        """Relative path of every file of the project. Unlike project_paths, build output, vendored
+        code and hidden directories are never entered."""
+
+    @abstractmethod
     def index(self, root: Path) -> SourceIndex:
         """Text of every source file of any language, production and test code apart."""
 

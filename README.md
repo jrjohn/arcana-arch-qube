@@ -67,7 +67,7 @@ PASS — 100.0/100 (A+)
 Each line below is a claim checked by this tool's own `readme-claims` rule: see
 [docs/readme-claims.yaml](docs/readme-claims.yaml) for the code and the tests behind it.
 
-- **23 rules** in YAML (common, client, backend, module boundary, README claims); 6 of them can only be judged by the AI stage
+- **23 rules** in YAML (common, client, backend, module boundary, README claims), each with a static check
 - **15 framework profiles**: which directory is which layer, and what each layer may import
 - **Import graph from syntax trees** (tree-sitter), so comments, strings and multi-line imports are read correctly
 - **Reported regex fallback** when a grammar cannot load, never a silent one
@@ -79,6 +79,12 @@ Each line below is a claim checked by this tool's own `readme-claims` rule: see
 - **Module boundaries**: a module is used only through its public files
 - **README claims gate**: every listed feature must be wired and tested, and with `--junit` its tests must have passed
 - **Honest scoring**: a rule that looked at nothing is reported as not evaluated, not as 100%
+- **Not applicable needs evidence**: the report names what was looked for and not found, apart from the rules that were not evaluated
+- **Fail on gaps** (`--fail-on-not-evaluated`): a rule nobody could judge fails the scan
+- **View model checks**: input, output and effect segments, and no state the view can write to outside `models`
+- **Offline checks**: the four cache tiers a repository reaches, and the parts of offline-first that are in use
+- **Security checks**: defects visible in the text (TLS verification off, clear-text hosts, open CORS with credentials, …), with a list of what was not checked
+- **Handler contracts**: handlers name DTOs, never an Entity
 - **Unlayered projects fail** instead of passing every layer rule for free
 - **Project layers** in the project's own `arch-qube.yaml` (`layer_paths`, `dip_ports`)
 - **AI semantic review** with Claude for rules that patterns cannot check, cached by model + prompt
@@ -146,20 +152,20 @@ forces the fallback.
 | 4 | Impl Naming Convention | Minor | 3 | Static |
 | 5 | DTO/Entity Separation | Major | 7 | Static+AI |
 | 6 | No Business Logic in Boundary | Major | 8 | Static+AI |
-| 7 | Defense-in-Depth Security | Critical | 5 | AI |
+| 7 | Defense-in-Depth Security | Critical | 5 | Static+AI |
 | 8 | Test suite exists (coverage itself is **not** measured) | Major | 5 | Static |
 
 ### Client (Web + Mobile + Desktop)
 
 | # | Rule | Severity | Weight | Check |
 |---|------|----------|--------|-------|
-| 9 | MVVM I/O/E Structure | Critical | 3 | AI |
-| 10 | MVVM I/O/E Models | Major | 3 | AI |
+| 9 | MVVM I/O/E Structure | Critical | 3 | Static+AI |
+| 10 | MVVM I/O/E Models | Major | 3 | Static+AI |
 | 11 | Unidirectional Data Flow | Critical | 3 | Static+AI |
 | 12 | View Cannot Call Service | Critical | 3 | Static |
-| 13 | 4-Layer Progressive Cache | Major | 3 | AI |
+| 13 | 4-Layer Progressive Cache | Major | 3 | Static+AI |
 | 14 | Type-Safe NavGraph | Major | 3 | Static+AI |
-| 15 | Offline-First Design | Major | 3 | AI |
+| 15 | Offline-First Design | Major | 3 | Static+AI |
 
 ### Backend (Cloud Services)
 
@@ -169,7 +175,7 @@ forces the fallback.
 | 17 | Service Cannot Access DB | Critical | 5 | Static |
 | 18 | Controller Cannot Use DAO | Critical | 4 | Static |
 | 19 | Transaction at Service Only | Critical | 4 | Static |
-| 20 | Controller Uses DTO | Major | 3 | AI |
+| 20 | Controller Uses DTO | Major | 3 | Static+AI |
 | 21 | Repository Cannot Call Service | Critical | 2 | Static |
 
 ### Modules and README (All Platforms)
@@ -179,8 +185,29 @@ forces the fallback.
 | 22 | Module Boundary (public API only) | Major | 5 | Static |
 | 23 | README Claims Are Implemented | Critical | 10 | Static |
 
-"Static+AI" rules are judged by their static check alone unless the AI stage runs; "AI" rules are
-then **not evaluated** and do not count.
+"Static+AI" rules are judged by their static check alone unless the AI stage runs.
+
+### What the static checks cannot tell
+
+A static pass is weaker than a review. For rules 7, 9, 10, 13, 15 and 20 the scan settles this much:
+
+| # | Checked | Not checked |
+|---|---------|-------------|
+| 7 | Defects visible in the text; for servers, that authentication and input validation exist at all | Whether every endpoint uses them, injection, secrets, configuration files. The report lists both |
+| 9 | Each ViewModel (or a file next to it that shares its name) declares inputs, outputs and effects | Whether the segments are used, or whether a ViewModel without side effects needs an effect |
+| 10 | Mutable state exposed outside `models` in Kotlin, Swift, C#, TypeScript and Vue | ArkTS, C++ and Rust: **not evaluated**, as is any ViewModel whose state is not recognised (listed) |
+| 13 | A repository reaches a memory cache, an LRU cache, a local database and an API | The order they are read in, expiry, invalidation |
+| 15 | Queue, network state, sync on reconnect and local storage exist and are in use | Whether a queued change survives a restart and arrives; conflicts |
+| 20 | Handler signatures, bound bodies and JSON arguments that name an Entity | Entities returned through a variable without a type; handler files that name neither are listed |
+
+### Not evaluated and not applicable
+
+- **NOT EVALUATED** — the rule has something to judge, or may have, and the scan could not. It does not
+  count in the score, so it is printed first, also on a passing `--ci` run. With
+  `--fail-on-not-evaluated` it fails the scan; by default it does not.
+- **Not applicable** — the project shows that there is nothing to judge, and the report says how: no
+  UI file and no UI toolkit in a server, no network code in an app. Choosing a backend profile for
+  a project that has screens does not make the client rules inapplicable.
 
 **Add a rule = add a YAML file.** A new check name also needs code: a handler in one of the
 `CheckProvider`s under `src/arch_qube/services/impl/` (see [AGENTS.md](AGENTS.md)).
@@ -196,7 +223,7 @@ then **not evaluated** and do not count.
 - A rule's compliance = files without a violation / **files that rule actually checked**
   (`files_checked` in the JSON report) — not every file in the project. A service-only rule with
   1 bad service out of 5 scores 80%, however many other files the project has.
-- A rule whose checks looked at zero files is **NOT EVALUATED** and excluded from the score.
+- A rule whose checks looked at zero files is **NOT EVALUATED** (or not applicable, with evidence) and excluded from the score.
 - `scoring.method: boolean` rules are all or nothing (any violation = 0%), including when the
   violation comes from the AI stage.
 - Score = weighted average over evaluated rules; any critical violation fails the gate.
@@ -273,7 +300,7 @@ arch-qube scan . --framework angular --no-ai --ci
 
 ## AI Analysis
 
-Stage 2 uses Claude API for semantic checks the static scan cannot detect:
+Stage 2 uses Claude API for what the static checks can only approximate:
 
 - **Business logic in Controller** — is this `if/else` domain logic or routing?
 - **MVVM I/O/E compliance** — does the ViewModel have proper input/output/effect segments?
@@ -308,6 +335,7 @@ Options:
   --ci-max-locations N    With --ci: file:line entries listed per violated rule (default: 10)
   --junit PATH            JUnit XML of this CI run: README claims' tests must have passed (repeatable)
   --no-ai                 Skip AI analysis (static scan only)
+  --fail-on-not-evaluated Fail when a rule could not be judged (not applicable rules do not count)
   --diff-only             AI review of git-changed files only
   --base-branch TEXT      Base branch for diff (default: main)
   --api-key TEXT          Claude API key (or ANTHROPIC_API_KEY env)
@@ -315,7 +343,7 @@ Options:
 
 Exit codes:
   0  PASS (score >= threshold)
-  1  FAIL (score < threshold or critical violation)
+  1  FAIL (score < threshold, critical violation, or a gap with --fail-on-not-evaluated)
   2  ERROR (config/setup issue)
 
 arch-qube init --framework NAME [--hook]

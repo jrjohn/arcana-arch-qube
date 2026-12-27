@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from arch_qube.dto.report_dto import ReportDto, RuleResultDto
+from arch_qube.mappers.reports.unjudged import unjudged_headline
 
 _SEVERITY_ORDER = {"critical": 0, "major": 1, "minor": 2, "info": 3}
 
@@ -28,6 +29,8 @@ def _reasons(report: ReportDto, critical_rules: int) -> list[str]:
         reasons.append(f"score {report.total_score} < threshold {report.threshold}")
     if critical_rules:
         reasons.append(f"{critical_rules} critical rule(s) violated (any critical violation fails)")
+    if report.fail_on_not_evaluated and report.not_evaluated:
+        reasons.append(f"{unjudged_headline(report)} (--fail-on-not-evaluated)")
     return reasons
 
 

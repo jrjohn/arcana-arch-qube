@@ -91,7 +91,7 @@ def test_ai_findings_reach_the_report(tmp_path, monkeypatch):
     from arch_qube.dao.claude_dao import ClaudeReply
     bad = '{"compliant": false, "violations": [{"line": 1, "description": "leaks an entity"}]}'
     outcome, prompts = _scan(_project(tmp_path), lambda: ClaudeReply(bad, 10, 5), monkeypatch)
-    dto = next(r for r in outcome.report.rules if r.rule_id == "controller-uses-dto")  # an AI-only rule
+    dto = next(r for r in outcome.report.rules if r.rule_id == "controller-uses-dto")
     assert dto.evaluated and dto.compliance == 0.0
     assert [(v.file, v.message, v.check_type) for v in dto.violations] == [("controllers/a.py", "leaks an entity", "ai")]
     assert outcome.ai_stats.api_calls == len(prompts) > 0

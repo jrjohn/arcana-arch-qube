@@ -23,6 +23,7 @@ def to_report_dto(report: ScanReport) -> ReportDto:
         rules=[_to_rule_dto(r) for r in report.rule_results],
         import_parsers=report.import_parsers,
         claims_file_missing=any(_says_claims_missing(r) for r in report.rule_results),
+        fail_on_not_evaluated=report.fail_on_not_evaluated,
     )
 
 
@@ -40,6 +41,8 @@ def _to_rule_dto(r: RuleResult) -> RuleResultDto:
         files_checked=r.files_checked,
         unimplemented_checks=r.unimplemented_checks,
         not_applicable=r.not_applicable,
+        reason=r.reason,
+        notes=r.notes,
         violations=[_to_violation_dto(v) for v in r.violations],
     )
 

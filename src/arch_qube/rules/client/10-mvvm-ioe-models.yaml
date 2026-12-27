@@ -6,6 +6,11 @@ category: client
 severity: major
 weight: 3
 
+ast_checks:
+  - type: content
+    check: "viewmodel_state_exposure"
+    description: "State the view can write to is declared under `models`; everything else is read-only"
+
 ai_checks:
   - type: semantic_review
     prompt_template: |
