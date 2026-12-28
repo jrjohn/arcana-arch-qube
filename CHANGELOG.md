@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.4](https://github.com/jrjohn/arcana-arch-qube/compare/v0.8.3...v0.8.4) (2026-12-28)
+
+
+### Bug Fixes
+
+* scan Shared/ of stm32, and one LRU cache is a memory cache ([#65](https://github.com/jrjohn/arcana-arch-qube/issues/65)) ([57204de](https://github.com/jrjohn/arcana-arch-qube/commit/57204de519c5079b09e07a5de82ea72b9a610e51))
+
 ## [0.8.3](https://github.com/jrjohn/arcana-arch-qube/compare/v0.8.2...v0.8.3) (2026-12-28)
 
 
