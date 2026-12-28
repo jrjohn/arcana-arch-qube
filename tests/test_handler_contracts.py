@@ -52,3 +52,19 @@ def test_a_command_line_tool_has_no_handlers(tmp_path):
     # one web import and the claim is gone
     files["app/services/web.py"] = "from flask import Flask\n"
     assert state(judge(tmp_path, "controller-uses-dto", "python", files)) == "not evaluated"
+
+
+def test_a_plugin_that_only_answers_its_host_has_no_handlers(tmp_path):
+    plugin = {"src/main/java/com/a/controller/CodeAuthenticator.java":
+              "import jakarta.ws.rs.core.Response;\npublic class CodeAuthenticator implements Authenticator {\n"
+              "  public void action(AuthenticationFlowContext context) {\n    context.challenge(form());\n  }\n}\n"}
+    assert state(judge(tmp_path, "controller-uses-dto", "springboot", plugin)) == "n/a"
+
+
+@pytest.mark.parametrize("framework_import", [
+    "jakarta.ws.rs.GET", "jakarta.ws.rs.*", "javax.ws.rs.Path", "jakarta.servlet.http.HttpServlet",
+    "org.springframework.web.bind.annotation.GetMapping"])
+def test_one_endpoint_and_the_plugin_must_be_judged(tmp_path, framework_import):
+    files = {"src/main/java/com/a/controller/Codes.java":
+             f"import {framework_import};\npublic class Codes {{\n  public Map all(Context c) {{\n    return null;\n  }}\n}}\n"}
+    assert state(judge(tmp_path, "controller-uses-dto", "springboot", files)) == "not evaluated"

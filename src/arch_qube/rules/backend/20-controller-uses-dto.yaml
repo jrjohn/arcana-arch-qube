@@ -49,7 +49,8 @@ ast_checks:
       # names in an entity package that are not entities
       not_entity: '(?:Dto|DTO|Request|Response|Command|Query|Schema|Input|Output|Exception|Error|Status|Role|Type|Kind|Id|Mapper|Repository|Service|Builder|Props|Params|Filter)$'
       persistence_markers: ['@Entity\b', '@Table\b', '@Document\b', '\bdb\.Model\b', '\bdeclarative_base\b', '\(Base\)', '\bSQLModel\b', '\bmapped_column\b', '\bColumn\(', '\bmodels\.Model\b', '\bmongoose\b', '\bsequelize\b', '\bgorm:"']
-      web_frameworks: &web ['^[^"\n]*\b(?:axum|actix_web|tonic)\b', '\bspringframework\.(?:web|graphql)\b', '\bio\.grpc\b', '\bjakarta\.ws\.rs\b', '^\s*(?:from|import)\s+(?:flask|fastapi|django|starlette|aiohttp|tornado|grpc)\b', '[''"](?:express|fastify|koa|@nestjs/common|@grpc/grpc-js)[''"]', '"net/http"', '\bgin-gonic\b', '\blabstack/echo\b', '\bgo-chi\b', '\bgofiber\b', '\bgoogle\.golang\.org/grpc\b']
+      # jakarta.ws.rs.core only holds types such as Response; an endpoint imports @Path or @GET from jakarta.ws.rs itself
+      web_frameworks: &web ['^[^"\n]*\b(?:axum|actix_web|tonic)\b', '\bspringframework\.(?:web|graphql)\b', '\bio\.grpc\b', '\b(?:jakarta|javax)\.ws\.rs\.(?!core\.)', '\b(?:jakarta|javax)\.servlet\b', '^\s*(?:from|import)\s+(?:flask|fastapi|django|starlette|aiohttp|tornado|grpc)\b', '[''"](?:express|fastify|koa|@nestjs/common|@grpc/grpc-js)[''"]', '"net/http"', '\bgin-gonic\b', '\blabstack/echo\b', '\bgo-chi\b', '\bgofiber\b', '\bgoogle\.golang\.org/grpc\b']
 
 ai_checks:
   - type: semantic_review
