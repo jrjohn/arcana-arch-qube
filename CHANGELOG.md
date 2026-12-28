@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.2](https://github.com/jrjohn/arcana-arch-qube/compare/v0.8.1...v0.8.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* a plugin that serves no endpoint has no request handlers to judge ([#62](https://github.com/jrjohn/arcana-arch-qube/issues/62)) ([1041e3e](https://github.com/jrjohn/arcana-arch-qube/commit/1041e3e804ae2bb8734b48d07682102e346258d4))
+
 ## [0.8.1](https://github.com/jrjohn/arcana-arch-qube/compare/v0.8.0...v0.8.1) (2026-12-27)
 
 
