@@ -148,7 +148,9 @@ def _handler_contracts(ctx: ScanContext, check: AstCheck) -> Judged | Declined:
     note = (f"{len(unknown)} of {len(handlers)} handler file(s) not judged, their signatures name neither a DTO nor "
             f"an Entity: {', '.join(unknown[:5])}" + (" …" if len(unknown) > 5 else ""))
     if len(unknown) == len(handlers):
-        return Declined(note)
+        # Java's pattern takes any public method; without a web framework none of them is a handler.
+        nobody_calls = _no_handlers(ctx, check, controllers)
+        return nobody_calls if nobody_calls.not_applicable else Declined(note)
     return Judged([Violation(rel, line, f"Handler exposes the Entity '{name}' in its contract",
                              "Take and return a DTO; convert with a Mapper behind the controller.")
                    for rel, h in handlers.items() for line, name in h.exposed],
