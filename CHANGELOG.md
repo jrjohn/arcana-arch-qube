@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.3](https://github.com/jrjohn/arcana-arch-qube/compare/v0.8.2...v0.8.3) (2026-12-28)
+
+
+### Bug Fixes
+
+* look up C++ includes in the project and give esp32 a view layer ([#61](https://github.com/jrjohn/arcana-arch-qube/issues/61)) ([22a4e3d](https://github.com/jrjohn/arcana-arch-qube/commit/22a4e3da6c81e9aeb6ae078f361d846d6cbcb1aa))
+
 ## [0.8.2](https://github.com/jrjohn/arcana-arch-qube/compare/v0.8.1...v0.8.2) (2026-12-28)
 
 
