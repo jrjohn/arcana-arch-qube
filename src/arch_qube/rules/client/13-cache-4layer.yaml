@@ -1,7 +1,8 @@
 id: cache-4layer
 name: "4-Layer Progressive Cache"
 description: >
-  Repository must implement Memory -> LRU -> LocalDB -> API cascade.
+  Repository must implement Memory -> LRU -> LocalDB -> API cascade. An LRU cache is itself a cache in
+  memory: a second one in front of it is required where the README promises it.
 category: client
 severity: major
 weight: 3
@@ -11,6 +12,10 @@ ast_checks:
     check: "cache_tiers"
     description: "Every tier is reachable from a repository that reads from a server"
     params:
+      # README text that promises a memory cache in front of the LRU cache
+      separate_memory_promise:
+        - '(?i)\b(?:4|four)[- ]layer\b[^\n]{0,40}\bcach'
+        - '(?i)\bmemory\b[^\n]{0,40}(?:→|->|\+|/)\s*LRU\b'
       tiers:
         "memory cache":
           - '\b(?:[iI]n)?_?[mM]emory_?[cC]ache|\bMemoryCache|\bNSCache\b|\bIMemoryCache\b|\bObservableCache\b'
