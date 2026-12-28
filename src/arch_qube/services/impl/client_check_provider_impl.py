@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from arch_qube.domain.rule import PROJECT, AstCheck, Violation
 from arch_qube.services.check_provider import CheckProvider
 from arch_qube.services.checks.exposed_state import exposed_state
@@ -75,9 +77,18 @@ def _cache_tiers(ctx: ScanContext, check: AstCheck) -> Judged | Declined:
         return declined
     reached = code.reached_from_repositories()
     missing = [tier for tier, patterns in check.params["tiers"].items() if code.first(patterns, reached) is None]
+    notes = ["checked that a repository reaches each tier, not the order it reads them in"]
+    if missing == ["memory cache"] and not _promises_separate_memory(ctx, check):
+        missing = []
+        notes.append("the LRU cache is the memory tier: the README promises no other cache in front of it")
     violations = [Violation(PROJECT, 0, f"No {tier} is reachable from a repository ({', '.join(code.repositories[:3])})",
                             "Repository reads go Memory -> LRU -> local database -> API.") for tier in missing]
-    return Judged(violations, reached, ["checked that a repository reaches each tier, not the order it reads them in"])
+    return Judged(violations, reached, notes)
+
+
+def _promises_separate_memory(ctx: ScanContext, check: AstCheck) -> bool:
+    readme = ctx.sources.read_text(ctx.project_root, "README.md") or ""
+    return any(re.search(p, readme) for p in check.params["separate_memory_promise"])
 
 
 # ---------- 15 offline-first: queue, network state, sync on reconnect, local persistence

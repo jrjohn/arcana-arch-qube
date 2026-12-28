@@ -27,7 +27,6 @@ def test_an_offline_first_app_passes(tmp_path, rule):
 
 
 @pytest.mark.parametrize("path,code,tier", [
-    ("data/repository/impl/UserRepositoryImpl.kt", REPOSITORY.replace("memoryCache", "x"), "memory cache"),
     ("data/repository/impl/UserRepositoryImpl.kt", REPOSITORY.replace("LruCache", "Box").replace("lru", "box"),
      "LRU cache"),
     ("data/local/UserDao.kt", "interface UserDao\n", "local database")])
@@ -36,11 +35,31 @@ def test_a_missing_tier_is_named(tmp_path, path, code, tier):
     assert v.message.startswith(f"No {tier} ")
 
 
-def test_one_lru_is_not_also_the_memory_cache(tmp_path):
-    code = "class UserRepositoryImpl(val dao: UserDao, val api: UserApi) {\n  val cache = LruCache<String, User>(9)\n}\n"
-    [v] = judge(tmp_path, "cache-4layer", "android",
-                {**APP, "data/repository/impl/UserRepositoryImpl.kt": code}).violations
+ONE_LRU = {**APP, "data/repository/impl/UserRepositoryImpl.kt":
+           "class UserRepositoryImpl(val dao: UserDao, val api: UserApi) {\n  val cache = LruCache<String, User>(9)\n}\n"}
+
+
+@pytest.mark.parametrize("readme", [
+    "- **4-Layer Caching System**\n", "4-layer progressive cache (Memory → LRU → IndexedDB → API)\n",
+    "3-tier cache (Memory -> LRU -> IndexedDB)\n", "Multi-Level Caching (in-memory StateFlow + LRU + disk)\n"])
+def test_one_lru_is_not_the_memory_cache_the_readme_promises(tmp_path, readme):
+    [v] = judge(tmp_path, "cache-4layer", "android", {**ONE_LRU, "README.md": readme}).violations
     assert "memory cache" in v.message
+
+
+@pytest.mark.parametrize("readme", [
+    None, "- In-memory LRU cache in front of SwiftData and the API\n",
+    "| Clean Architecture | Strict four-layer separation (Presentation/Domain/Data/Core) |\n"])
+def test_one_lru_is_the_memory_tier_when_nothing_else_is_promised(tmp_path, readme):
+    res = judge(tmp_path, "cache-4layer", "android", ONE_LRU | ({"README.md": readme} if readme else {}))
+    assert state(res) == "pass"
+
+
+def test_without_a_promise_the_other_tiers_are_still_required(tmp_path):
+    files = {**ONE_LRU, "data/local/UserDao.kt": "interface UserDao\n"}
+    assert {"memory cache", "local database"} == {
+        v.message.split(" is ")[0].removeprefix("No ")
+        for v in judge(tmp_path, "cache-4layer", "android", files).violations}
 
 
 def test_a_cache_no_repository_uses_does_not_count(tmp_path):

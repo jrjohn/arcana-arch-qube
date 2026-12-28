@@ -2,8 +2,13 @@ framework: stm32
 platform: embedded
 category: client
 
-source_roots: ["Targets/stm32f103ze/Main", "Targets/stm32f051c8/Main"]
+# The whole repository: every target's Main/ and the Shared/ code they include. The first target's
+# Main/ alone hid Shared/ and the other targets from every rule.
+source_roots: ["."]
 file_extensions: [".hpp", ".cpp", ".h"]
+# Generated (CubeMX) and vendored code, host tests, build output.
+exclude_dirs: ["Core", "Drivers", "Middlewares", "FatFs", "mbedtls", "nanopb", "Tests", "tools",
+               ".git", "build", "Debug", "Release"]
 
 layers:
   - name: presentation
@@ -13,12 +18,13 @@ layers:
   - name: service
     paths: ["Service/", "service/"]
   - name: driver
-    paths: ["Driver/", "driver/"]
+    paths: ["Driver/", "driver/", "transport/"]
   - name: controller
     paths: ["Controller/", "controller/"]
     is_shared: true
   - name: common
-    paths: ["Common/", "command/"]
+    # core, db and the IDisplay interface are below every layer and know none of them.
+    paths: ["Common/", "command/", "core/", "db/", "display/"]
     is_shared: true
 
 allowed_dependencies:
