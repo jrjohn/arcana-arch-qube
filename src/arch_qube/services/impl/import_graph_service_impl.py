@@ -8,6 +8,7 @@ from arch_qube.domain.profile import FrameworkProfile
 from arch_qube.repositories.source_repository import SourceRepository
 from arch_qube.services.import_graph_service import ImportGraphService
 from arch_qube.services.parsing import line_imports
+from arch_qube.services.parsing.c_headers import CHeaderResolver
 from arch_qube.services.parsing.import_targets import normalize_target
 from arch_qube.services.parsing.rust_use import RustModuleResolver, use_statements
 from arch_qube.services.parsing.tree_sitter_imports import extract_imports, mode_for_ext
@@ -21,7 +22,9 @@ class ImportGraphServiceImpl(ImportGraphService):
         graph = ImportGraph()
         rust_ws = profile.import_resolver == "rust_workspace"
         crates = self._sources.rust_crate_sources(source_root) if rust_ws else {}
-        for rel in self._sources.source_files(source_root, profile):
+        files = self._sources.source_files(source_root, profile)
+        headers = CHeaderResolver(files, profile)
+        for rel in files:
             # Test/spec/mock files legitimately import Impl. Gradle/Xcode test source sets
             # (src/test/, src/androidTest/, FooTests/) hold JUnit-named files (FooTest.kt) that
             # the file-name markers miss.
@@ -30,7 +33,7 @@ class ImportGraphServiceImpl(ImportGraphService):
             if rust_ws and rel.endswith(".rs"):
                 imports = self._rust_imports(source_root, rel, crates, graph)
             else:
-                imports = self._file_imports(source_root, rel, profile, graph)
+                imports = self._file_imports(source_root, rel, profile, graph, headers)
             source_layer = profile.classify_specific(rel)
             # classify_specific for the target too: Go imports a package (a directory, no trailing
             # slash), and the go profile lists the shared domain layer first — together they left
@@ -51,7 +54,7 @@ class ImportGraphServiceImpl(ImportGraphService):
         return out
 
     def _file_imports(self, root: Path, rel: str, profile: FrameworkProfile,
-                      graph: ImportGraph) -> list[tuple[int, str]]:
+                      graph: ImportGraph, headers: CHeaderResolver) -> list[tuple[int, str]]:
         """Imports come from the tree-sitter syntax tree when the grammar loads (comments, strings
         and multi-line imports handled); otherwise from the profile's line regex."""
         text = self._sources.read_text(root, rel)
@@ -71,7 +74,8 @@ class ImportGraphServiceImpl(ImportGraphService):
             raw = line_imports.by_pattern(profile.import_pattern, text.splitlines())
         if path.suffix == ".go":  # used as written: no relative / dotted-name resolution
             return raw
-        return [(line, normalize_target(t, root / rel, profile.source_roots)) for line, t in raw]
+        return [(line, headers.resolve(rel, t) or normalize_target(t, root / rel, profile.source_roots))
+                for line, t in raw]
 
     def _rust_imports(self, root: Path, rel: str, crates: dict[str, str],
                       graph: ImportGraph) -> list[tuple[int, str]]:

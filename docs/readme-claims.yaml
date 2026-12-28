@@ -49,6 +49,7 @@ claims:
         from: src/arch_qube/di_container.py
       - is_allowed_dependency
     tests:
+      - tests/test_c_headers.py
       - tests/test_dependency_inversion.py
       - tests/test_scanner.py
   - id: impl-only-in-di

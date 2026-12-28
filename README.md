@@ -247,6 +247,8 @@ A static pass is weaker than a review. For rules 7, 9, 10, 13, 15 and 20 the sca
 
 Each profile defines: layer paths, allowed dependencies, import patterns, file extensions, DI container files, naming conventions.
 
+C and C++ includes name a header without its directory; they are looked up among the project's files, so the layer rules see them. A name that files of different layers share stays open.
+
 ---
 
 ## CI Integration

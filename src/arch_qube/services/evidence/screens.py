@@ -30,7 +30,7 @@ def why_no_screens(ctx: ScanContext, check: AstCheck) -> Declined:
         return Declined("the scan found no source file")
     if ctx.profile.category == "backend":
         return _headless_server(ctx, check.params, files)
-    if not ctx.profile.boundary_layers():
+    if ctx.profile.platform == "embedded" and not any(ctx.in_layers(f, ctx.profile.boundary_layers()) for f in files):
         return _headless_firmware(ctx, check.params, files)
     if ctx.profile.ui_markers and not has_ui_type(ctx):
         return Declined(f"no screens: none of the {len(files)} source files declares a UI type "
@@ -54,10 +54,10 @@ def _headless_server(ctx: ScanContext, params: dict[str, Any], files: list[str])
 def _headless_firmware(ctx: ScanContext, params: dict[str, Any], files: list[str]) -> Declined:
     shown = next((f for f in files if _matches(params.get("view_paths", []), f)), None)
     if shown:
-        return Declined(f"the project has view code ({shown}) but profile '{ctx.profile.framework}' "
-                        "declares no view layer")
-    return Declined(f"no screens: profile '{ctx.profile.framework}' has no view layer and none of the "
-                    f"{len(files)} source files is named like a view", not_applicable=True)
+        return Declined(f"the project has view code ({shown}) outside the view layer of "
+                        f"profile '{ctx.profile.framework}'")
+    return Declined(f"no screens: none of the {len(files)} source files is in a view layer or named like a view",
+                    not_applicable=True)
 
 
 def _screen_file(ctx: ScanContext, params: dict[str, Any]) -> str | None:
