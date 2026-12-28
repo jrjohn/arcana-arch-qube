@@ -231,6 +231,20 @@ def test_firmware(tmp_path):
     assert state(res) == "not evaluated"
 
 
+def test_the_views_of_esp32_firmware_are_judged(tmp_path):
+    service = {"main/share/service/SensorService.hpp": "class SensorService { public: virtual int read() = 0; };\n"}
+    good = {"main/share/view/main/MainView.hpp": '#include "MainViewModel.hpp"\n#include "Ssd1306.hpp"\nclass MainView {};\n',
+            "main/share/view/main/MainViewModel.hpp": "class MainViewModel {};\n",
+            "main/share/driver/Ssd1306.hpp": "class Ssd1306 {};\n"}
+    for rule in ("view-no-service", "layer-direction"):
+        assert state(judge(tmp_path / "good", rule, "esp32", service | good)) == "pass"
+    bad = good | {"main/share/view/main/MainView.hpp": '#include "SensorService.hpp"\nclass MainView {};\n'}
+    assert state(judge(tmp_path / "bad", "view-no-service", "esp32", service | bad)) == "fail"
+    upward = good | {"main/share/driver/Ssd1306.hpp": '#include "MainView.hpp"\nclass Ssd1306 {};\n'}
+    assert state(judge(tmp_path / "upward", "layer-direction", "esp32", service | upward)) == "fail"
+    assert state(judge(tmp_path / "none", "view-no-service", "esp32", service)) == "n/a"
+
+
 def test_a_toolkit_named_in_documentation_is_not_a_screen(tmp_path):
     code = '"""Counts branches.\n\negui::Ui calls are display code.\n"""\n# and iced::widget too\nX = 1\n'
     res = judge(tmp_path, "mvvm-ioe-structure", "python", {"app/services/a.py": code})

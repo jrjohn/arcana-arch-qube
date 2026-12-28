@@ -6,6 +6,8 @@ source_roots: ["main", "components"]
 file_extensions: [".hpp", ".cpp", ".h", ".c"]
 
 layers:
+  - name: presentation
+    paths: ["View/", "view/"]
   - name: service
     paths: ["Service/", "service/"]
   - name: driver
@@ -18,6 +20,8 @@ layers:
     is_shared: true
 
 allowed_dependencies:
+  # Views draw on the display driver directly (AGENTS.md section 2: view -> service -> driver).
+  presentation: [service, driver, observable, core]
   service: [driver, observable, core]
   driver: [observable, core]
   # Observable<T> lives in main/share/core/event/ (arcana-embedded-esp32 AGENTS.md: Core =

@@ -26,7 +26,7 @@ def test_esp32_profile_scans_c_files():
 
 
 def test_embedded_chain_is_the_profiles_non_shared_layers():
-    assert set(chain_layers(_profile("esp32"))) == {"service", "driver"}
+    assert set(chain_layers(_profile("esp32"))) == {"presentation", "service", "driver"}
     assert "service" in chain_layers(_profile("stm32"))
 
 
